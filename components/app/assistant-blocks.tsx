@@ -1,0 +1,382 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle2, ExternalLink, Loader2, Send } from "lucide-react";
+import { toast } from "@/components/ui/toast";
+import { Button } from "@/components/ui/button";
+import { executeAssistantAction } from "@/app/actions/assistant";
+import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
+
+const STATUS_TONE: Record<string, string> = {
+  new: "bg-primary/10 text-primary",
+  contacted: "bg-amber-500/10 text-amber-600",
+  replied: "bg-emerald-500/10 text-emerald-600",
+  ignored: "bg-muted text-muted-foreground",
+};
+
+function StatusPill({ status }: { status: string }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[status] ?? "bg-muted text-muted-foreground"}`}>
+      {status}
+    </span>
+  );
+}
+
+function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[] }) {
+  if (!leads.length) return <p className="text-xs text-muted-foreground">No leads matched.</p>;
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card">
+      {title && <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">{title}</div>}
+      <div className="divide-y">
+        {leads.map((l) => (
+          <div key={l.id} className="flex items-center gap-3 px-3 py-2 text-xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate font-medium text-foreground">{l.name}</span>
+                <StatusPill status={l.status} />
+              </div>
+              <div className="truncate text-[11px] text-muted-foreground">
+                {l.company ? `${l.company} · ` : ""}
+                {l.businessName} · {l.platform}
+                {l.email ? ` · ${l.email}` : ""}
+              </div>
+            </div>
+            <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
+            <a href={l.postUrl} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+              <ExternalLink className="size-3.5" />
+            </a>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: ActivityItem[] }) {
+  return (
+    <div className="rounded-lg border bg-card p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-semibold text-foreground">{lead.name}</span>
+            <StatusPill status={lead.status} />
+          </div>
+          <div className="truncate text-[11px] text-muted-foreground">
+            {[lead.role, lead.company].filter(Boolean).join(" at ") || lead.platform} · {lead.businessName}
+          </div>
+        </div>
+        <span className="shrink-0 text-sm font-semibold tabular-nums">{lead.score}/100</span>
+      </div>
+      {lead.reason && <p className="mt-2 text-[11px] text-muted-foreground">{lead.reason}</p>}
+      {lead.tags?.length ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {lead.tags.map((t) => (
+            <span key={t} className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
+              {t}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {lead.notes ? (
+        <p className="mt-2 whitespace-pre-wrap text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground">Notes:</span> {lead.notes}
+        </p>
+      ) : null}
+      {lead.email && (
+        <p className="mt-1 text-[11px]">
+          Email: <span className="font-medium">{lead.email}</span>
+        </p>
+      )}
+      <a href={lead.postUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+        Open original post <ExternalLink className="size-3" />
+      </a>
+      {activity.length > 0 && (
+        <div className="mt-3 border-t pt-2">
+          <div className="mb-1 text-[11px] font-medium text-muted-foreground">Activity</div>
+          <ul className="space-y-1">
+            {activity.slice(0, 5).map((a, i) => (
+              <li key={i} className="text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">{a.channel}</span> · {a.status}
+                {a.subject ? ` · ${a.subject}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConfirmAction({ action, label, summary, params }: { action: string; label: string; summary: string; params: Record<string, unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await executeAssistantAction({ action, params });
+      if (res.success) {
+        setDone(res.message ?? "Sent.");
+        toast.add({ type: "success", title: res.message ?? "Sent." });
+      } else {
+        toast.add({ type: "error", title: res.error ?? "Failed to send." });
+      }
+    } catch (err) {
+      toast.add({ type: "error", title: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
+      <p className="text-foreground">{summary}</p>
+      <div className="mt-2 flex items-center gap-2">
+        {done ? (
+          <span className="inline-flex items-center gap-1 text-emerald-600">
+            <CheckCircle2 className="size-3.5" /> {done}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={run}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+            {busy ? "Sending…" : label}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Notice({ tone, text }: { tone: "info" | "warn" | "success"; text: string }) {
+  const toneClass = tone === "warn" ? "border-amber-500/30 bg-amber-500/10 text-amber-700" : tone === "success" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700" : "border-border bg-secondary/40 text-muted-foreground";
+  return <div className={`rounded-lg border px-3 py-2 text-xs ${toneClass}`}>{text}</div>;
+}
+
+function Stats({ title, items }: { title?: string; items: { label: string; value: string; hint?: string }[] }) {
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      {title && <div className="mb-2 text-[11px] font-medium text-muted-foreground">{title}</div>}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {items.map((it, i) => (
+          <div key={i}>
+            <div className="text-lg font-semibold tabular-nums">{it.value}</div>
+            <div className="text-[11px] text-muted-foreground">{it.label}</div>
+            {it.hint && <div className="text-[10px] text-muted-foreground/70">{it.hint}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ListBlock({ title, items }: { title?: string; items: { title: string; subtitle?: string; badge?: string }[] }) {
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card">
+      {title && <div className="border-b px-3 py-2 text-[11px] font-medium text-muted-foreground">{title}</div>}
+      <div className="divide-y">
+        {items.map((it, i) => (
+          <div key={i} className="flex items-center gap-2 px-3 py-2 text-xs">
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium text-foreground">{it.title}</div>
+              {it.subtitle && <div className="truncate text-[11px] text-muted-foreground">{it.subtitle}</div>}
+            </div>
+            {it.badge && <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">{it.badge}</span>}
+          </div>
+        ))}
+        {!items.length && <div className="px-3 py-2 text-[11px] text-muted-foreground">Nothing here yet.</div>}
+      </div>
+    </div>
+  );
+}
+
+function Timeline({ title, items }: { title?: string; items: { at: string; title: string; detail?: string; tone?: "info" | "warn" | "success" }[] }) {
+  const dot = (t?: string) => (t === "warn" ? "bg-amber-500" : t === "success" ? "bg-emerald-500" : "bg-primary");
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      {title && <div className="mb-2 text-[11px] font-medium text-muted-foreground">{title}</div>}
+      <ul className="space-y-2.5">
+        {items.map((it, i) => (
+          <li key={i} className="flex gap-3">
+            <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${dot(it.tone)}`} />
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-foreground">{it.title}</div>
+              {it.detail && <div className="text-[11px] text-muted-foreground">{it.detail}</div>}
+              <div className="text-[10px] text-muted-foreground/70">{it.at}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function BarChart({ title, data }: { title?: string; data: { label: string; value: number }[] }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      {title && <div className="mb-2 text-[11px] font-medium text-muted-foreground">{title}</div>}
+      <div className="space-y-1.5">
+        {data.map((d, i) => (
+          <div key={i} className="flex items-center gap-2 text-[11px]">
+            <span className="w-24 shrink-0 truncate text-muted-foreground">{d.label}</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round((d.value / max) * 100)}%` }} />
+            </div>
+            <span className="w-7 shrink-0 text-right tabular-nums">{d.value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeadForm({
+  action,
+  title,
+  description,
+  submitLabel,
+  params,
+  fields,
+}: {
+  action: string;
+  title: string;
+  description?: string;
+  submitLabel: string;
+  params: Record<string, unknown>;
+  fields: FormField[];
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const v: Record<string, string> = {};
+    for (const f of fields) v[f.name] = f.value ?? (typeof params[f.name] === "string" ? String(params[f.name]) : "");
+    return v;
+  });
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await executeAssistantAction({ action, params: { ...params, ...values } });
+      if (res.success) {
+        setDone(res.message ?? "Saved.");
+        toast.add({ type: "success", title: res.message ?? "Saved." });
+      } else {
+        toast.add({ type: "error", title: res.error ?? "Failed to save." });
+      }
+    } catch (err) {
+      toast.add({ type: "error", title: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = (f: FormField) => {
+    const common = "w-full rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary";
+    const set = (val: string) => setValues((v) => ({ ...v, [f.name]: val }));
+    if (f.type === "textarea") return <textarea required={f.required} rows={2} value={values[f.name] || ""} onChange={(e) => set(e.target.value)} placeholder={f.placeholder} className={common} />;
+    if (f.type === "select")
+      return (
+        <select required={f.required} value={values[f.name] || ""} onChange={(e) => set(e.target.value)} className={common}>
+          <option value="">Select…</option>
+          {(f.options ?? []).map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
+    return <input required={f.required} type={f.type === "email" ? "email" : "text"} value={values[f.name] || ""} onChange={(e) => set(e.target.value)} placeholder={f.placeholder} className={common} />;
+  };
+
+  if (done) {
+    return (
+      <div className="rounded-lg border bg-card p-3 text-xs">
+        <span className="inline-flex items-center gap-1 text-emerald-600">
+          <CheckCircle2 className="size-3.5" /> {done}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-2 rounded-lg border bg-card p-3 text-xs">
+      <div className="font-medium text-foreground">{title}</div>
+      {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
+      {fields.map((f) => (
+        <label key={f.name} className="block space-y-1">
+          <span className="text-[11px] text-muted-foreground">{f.label}</span>
+          {field(f)}
+        </label>
+      ))}
+      <Button type="submit" size="sm" disabled={busy} className="mt-1">
+        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} {submitLabel}
+      </Button>
+    </form>
+  );
+}
+
+function Preview({ title, label, url, hint }: { title?: string; label: string; url: string; hint?: string }) {
+  return (
+    <div className="rounded-lg border bg-card p-3 text-xs">
+      {title && <div className="mb-1 font-medium text-foreground">{title}</div>}
+      {hint && <p className="mb-2 text-[11px] text-muted-foreground">{hint}</p>}
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium hover:bg-secondary"
+      >
+        <ExternalLink className="size-3.5" /> {label}
+      </a>
+    </div>
+  );
+}
+
+function ImageBlock({ dataUrl, alt }: { dataUrl: string; alt?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={dataUrl} alt={alt ?? "Cloud computer screen"} className="max-w-full rounded-lg border" />;
+}
+
+export function AssistantBlock({ block }: { block: UiBlock }) {
+  switch (block.type) {
+    case "lead_table":
+      return <LeadTable title={block.props.title} leads={block.props.leads} />;
+    case "lead_card":
+      return <LeadCard lead={block.props.lead} activity={block.props.activity} />;
+    case "confirm_action":
+      return <ConfirmAction action={block.props.action} label={block.props.label} summary={block.props.summary} params={block.props.params} />;
+    case "notice":
+      return <Notice tone={block.props.tone} text={block.props.text} />;
+    case "stats":
+      return <Stats title={block.props.title} items={block.props.items} />;
+    case "list":
+      return <ListBlock title={block.props.title} items={block.props.items} />;
+    case "timeline":
+      return <Timeline title={block.props.title} items={block.props.items} />;
+    case "bar_chart":
+      return <BarChart title={block.props.title} data={block.props.data} />;
+    case "form":
+      return (
+        <LeadForm
+          action={block.props.action}
+          title={block.props.title}
+          description={block.props.description}
+          submitLabel={block.props.submitLabel}
+          params={block.props.params}
+          fields={block.props.fields}
+        />
+      );
+    case "preview":
+      return <Preview title={block.props.title} label={block.props.label} url={block.props.url} hint={block.props.hint} />;
+    case "image":
+      return <ImageBlock dataUrl={block.props.dataUrl} alt={block.props.alt} />;
+    default:
+      return null;
+  }
+}
