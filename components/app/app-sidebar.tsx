@@ -16,6 +16,7 @@ import {
   Menu,
   Plug,
   Radar,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import { BusinessSwitcher, type SwitcherBusiness } from "@/components/app/busine
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/assistant", label: "Assistant", icon: Sparkles },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/pipelines", label: "Pipelines", icon: GitBranch },
   { href: "/marketplace", label: "Marketplace", icon: Layers },

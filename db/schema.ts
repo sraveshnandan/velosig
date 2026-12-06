@@ -248,6 +248,10 @@ export const leads = pgTable(
     source: leadSource("source").notNull().default("web"),
     // Short note on what the computer agent saw on screen (no images are stored).
     screenshotNote: text("screenshot_note"),
+    // Free-form note a human/agent keeps on the lead (record maintenance).
+    notes: text("notes"),
+    // Lightweight labels for grouping/filtering leads.
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -403,6 +407,45 @@ export const outreachLogs = pgTable(
     index("outreach_logs_status_idx").on(t.status),
   ]
 );
+
+/* ---------- Assistant (chat co-pilot for leads) ---------- */
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("New chat"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [index("conversations_user_idx").on(t.userId)]
+);
+
+export const assistantMessages = pgTable(
+  "assistant_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role").notNull(), // 'user' | 'assistant'
+    content: text("content").notNull().default(""),
+    // Generative-UI blocks rendered by the client (validated against a fixed registry).
+    blocks: jsonb("blocks").$type<unknown[]>().notNull().default([]),
+    toolCalls: jsonb("tool_calls").$type<unknown>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("assistant_messages_conversation_idx").on(t.conversationId)]
+);
+
+export type Conversation = typeof conversations.$inferSelect;
+export type AssistantMessage = typeof assistantMessages.$inferSelect;
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
