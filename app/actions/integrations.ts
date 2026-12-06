@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, integrations, type Integration } from "@/db";
 import { getDbUser } from "@/lib/businesses";
 import { testTelegramConnection } from "@/lib/integrations/telegram";
+import { testWhatsAppConnection, type WhatsAppConfig } from "@/lib/integrations/whatsapp";
 import { sendTestAlert } from "@/lib/alerts/webhook";
 
 const integrationSchema = z.object({
@@ -119,6 +120,22 @@ export async function testIntegrationAction(
     const res = await testTelegramConnection(botToken, chatId);
     if (!res.ok) return { success: false, error: res.error || "Connection test failed." };
     return { success: true, message: "Telegram test message sent successfully!" };
+  }
+
+  if (provider === "whatsapp") {
+    const cfg: WhatsAppConfig = {
+      phoneNumberId: String(config.phoneNumberId ?? "").trim(),
+      accessToken: String(config.accessToken ?? "").trim(),
+      toNumber: String(config.toNumber ?? "").trim(),
+      templateName: String(config.templateName ?? "").trim(),
+      templateLanguage: String(config.templateLanguage ?? "").trim() || undefined,
+    };
+    if (!cfg.phoneNumberId || !cfg.accessToken || !cfg.toNumber || !cfg.templateName) {
+      return { success: false, error: "Phone Number ID, Access Token, recipient number and template name are required." };
+    }
+    const res = await testWhatsAppConnection(cfg);
+    if (!res.ok) return { success: false, error: res.error || "WhatsApp test failed." };
+    return { success: true, message: "WhatsApp template sent successfully!" };
   }
 
   if (provider === "slack" || provider === "discord") {

@@ -343,6 +343,78 @@ function ImageBlock({ dataUrl, alt }: { dataUrl: string; alt?: string }) {
   return <img src={dataUrl} alt={alt ?? "Cloud computer screen"} className="max-w-full rounded-lg border" />;
 }
 
+const TASK_TONE: Record<string, string> = {
+  queued: "bg-muted text-muted-foreground",
+  running: "bg-primary/10 text-primary",
+  waiting_human: "bg-amber-500/10 text-amber-600",
+  succeeded: "bg-emerald-500/10 text-emerald-600",
+  failed: "bg-destructive/10 text-destructive",
+  cancelled: "bg-muted text-muted-foreground",
+};
+
+function TaskCard(props: Extract<UiBlock, { type: "task" }>["props"]) {
+  const { id, title, status, mode, progress, result, error } = props;
+  return (
+    <div className="rounded-lg border bg-card p-3 text-xs">
+      <div className="flex items-center gap-2">
+        <span className="text-sm">⚙️</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${TASK_TONE[status] ?? "bg-muted text-muted-foreground"}`}>{status.replace("_", " ")}</span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+      </div>
+      <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
+        <span>{mode === "autopilot" ? "Autopilot" : "Needs approval"}</span>
+        <a href="/tasks" className="hover:text-foreground hover:underline">
+          View task →
+        </a>
+      </div>
+      {result && <p className="mt-2 whitespace-pre-wrap text-[11px] text-muted-foreground">{result}</p>}
+      {error && <p className="mt-2 text-[11px] text-destructive">{error}</p>}
+      <span className="sr-only">task {id}</span>
+    </div>
+  );
+}
+
+const OUTREACH_TONE: Record<string, string> = {
+  draft: "bg-amber-500/10 text-amber-600",
+  queued: "bg-primary/10 text-primary",
+  sending: "bg-primary/10 text-primary",
+  sent: "bg-emerald-500/10 text-emerald-600",
+  failed: "bg-destructive/10 text-destructive",
+  blocked: "bg-destructive/10 text-destructive",
+  skipped: "bg-muted text-muted-foreground",
+};
+
+function OutreachBlock({ items, total }: { items: { id: string; name: string; handle: string; message: string; status: string }[]; total: number }) {
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex items-center justify-between border-b px-3 py-2">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          X DM drafts · {total}
+        </span>
+        <a href="/outreach" className="text-[11px] font-medium text-primary hover:underline">
+          Review &amp; approve →
+        </a>
+      </div>
+      <div className="divide-y">
+        {items.map((it) => (
+          <div key={it.id} className="px-3 py-2">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{it.name}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">@{it.handle}</span>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${OUTREACH_TONE[it.status] ?? "bg-muted text-muted-foreground"}`}>{it.status}</span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{it.message}</p>
+          </div>
+        ))}
+        {!items.length && <div className="px-3 py-2 text-[11px] text-muted-foreground">No drafts yet.</div>}
+      </div>
+    </div>
+  );
+}
+
 export function AssistantBlock({ block }: { block: UiBlock }) {
   switch (block.type) {
     case "lead_table":
@@ -376,6 +448,10 @@ export function AssistantBlock({ block }: { block: UiBlock }) {
       return <Preview title={block.props.title} label={block.props.label} url={block.props.url} hint={block.props.hint} />;
     case "image":
       return <ImageBlock dataUrl={block.props.dataUrl} alt={block.props.alt} />;
+    case "task":
+      return <TaskCard {...block.props} />;
+    case "outreach":
+      return <OutreachBlock items={block.props.items} total={block.props.total} />;
     default:
       return null;
   }

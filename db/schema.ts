@@ -447,6 +447,95 @@ export const assistantMessages = pgTable(
 export type Conversation = typeof conversations.$inferSelect;
 export type AssistantMessage = typeof assistantMessages.$inferSelect;
 
+/* ---------- Background agent tasks ---------- */
+
+export const agentTaskStatus = pgEnum("agent_task_status", ["queued", "running", "waiting_human", "succeeded", "failed", "cancelled"]);
+
+export const agentTasks = pgTable(
+  "agent_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id").references(() => businesses.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    instruction: text("instruction").notNull(),
+    status: agentTaskStatus("status").notNull().default("queued"),
+    // 'autopilot' = the agent may send without asking; 'approve' = it pauses for confirmation.
+    mode: text("mode").notNull().default("autopilot"),
+    progress: integer("progress").notNull().default(0),
+    turns: integer("turns").notNull().default(0),
+    stepBudget: integer("step_budget").notNull().default(12),
+    result: text("result"),
+    error: text("error"),
+    needsHuman: boolean("needs_human").notNull().default(false),
+    humanReason: text("human_reason"),
+    jobRunId: text("job_run_id"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    startedAt: timestamp("started_at"),
+    finishedAt: timestamp("finished_at"),
+  },
+  (t) => [index("agent_tasks_user_idx").on(t.userId), index("agent_tasks_status_idx").on(t.status)]
+);
+
+export const agentTaskSteps = pgTable(
+  "agent_task_steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => agentTasks.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    // thought | tool | observation | result | error | human
+    kind: text("kind").notNull(),
+    name: text("name"),
+    detail: text("detail"),
+    data: jsonb("data").$type<unknown>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("agent_task_steps_task_idx").on(t.taskId)]
+);
+
+/* ---------- Outreach queue (draft → human approval → send) ---------- */
+
+/**
+ * One personalized message waiting for (or past) human approval. Drafts are cheap and tool-only;
+ * sending is executed on the user's Cloud Computer one item at a time, only after approval.
+ */
+export const outreachItems = pgTable(
+  "outreach_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => agentTasks.id, { onDelete: "set null" }),
+    // 'x' today; the column exists so e-mail/LinkedIn drafts can share the queue later.
+    channel: text("channel").notNull().default("x"),
+    targetHandle: text("target_handle").notNull(),
+    targetName: text("target_name"),
+    targetUrl: text("target_url").notNull(),
+    message: text("message").notNull(),
+    // draft | queued | sending | sent | failed | skipped | blocked
+    status: text("status").notNull().default("draft"),
+    error: text("error"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    approvedAt: timestamp("approved_at"),
+    sentAt: timestamp("sent_at"),
+  },
+  (t) => [
+    index("outreach_items_user_idx").on(t.userId),
+    index("outreach_items_status_idx").on(t.status),
+    uniqueIndex("outreach_items_user_target_idx").on(t.userId, t.channel, t.targetHandle),
+  ]
+);
+
+export type AgentTask = typeof agentTasks.$inferSelect;
+export type AgentTaskStep = typeof agentTaskSteps.$inferSelect;
+export type OutreachItem = typeof outreachItems.$inferSelect;
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Post = typeof posts.$inferSelect;

@@ -41,6 +41,7 @@ Scout is an autonomous AI Lead Generation & Intent Discovery Agent built with Ne
 
 ### C. Public Data & Read-Only Safety Rules
 - **Never auto-post, auto-comment, auto-follow, or auto-DM.** All generated outreach is stored as drafts for human review.
+- **The one exception is the X outreach queue** (`outreach_items`, `/outreach`): the assistant may *draft* personalized DMs, but a message is only sent after an explicit human approval, from the user's own signed-in X account on their Cloud Computer, one at a time, with a daily cap (`X_DM_DAILY_CAP`). Background tasks can never approve or send DMs (`approve_x_outreach` is excluded from the task toolset).
 - The Cloud Computer agent (`lib/ai/computer-agent.ts`) operates under a strict click allowlist inside Chrome:
   - Allowed: Scrolling, going Back, clicking "Show more replies", "Load more comments", and post body text.
   - Forbidden: Any form inputs, messaging URLs, login inputs, Follow, Like, Reply, Repost, Connect, Message, Share.

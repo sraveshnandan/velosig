@@ -11,6 +11,11 @@ import { isSafeWebhookUrl } from "@/lib/alerts/webhook";
 import { computersConfigured, getPreviewUrl, screenshot } from "@/lib/computer/client";
 import { connectedPlatforms, getComputerRow, getRunningComputer, refreshComputerState, startUserComputer, stopUserComputer } from "@/lib/computer/store";
 import { notifyOwnerContacted, notifyOwnerText } from "@/lib/ai/assistant/notify";
+import { createTask } from "@/lib/agent/tasks";
+import { dispatchAgentTask } from "@/lib/agent/dispatch";
+import { draftOutreachForLeads } from "@/lib/outreach/create";
+import { approveMany, hasSending, listOutreach, nextQueued } from "@/lib/outreach/queue";
+import { dispatchOutreachSend } from "@/lib/outreach/dispatch";
 import {
   FORWARD_CHANNELS,
   LEAD_STATUSES,
@@ -371,6 +376,58 @@ export const ASSISTANT_TOOLS: ChatCompletionFunctionTool[] = [
       parameters: { type: "object", properties: {} },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "start_background_task",
+      description:
+        "Hand a long / multi-step job to a background agent that keeps working after this chat turn and notifies the user when done. Use when the user assigns a task like 'contact these leads', 'email everyone above 80', 'tag all my Reddit leads', or 'set up something recurring'. Returns immediately with a task id.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: str("Short task title, e.g. 'Email hot Xecurecode leads'"),
+          instruction: str("The full instruction for the background agent, with every detail it needs"),
+          businessId: str("Optional business UUID to scope the task"),
+          mode: { type: "string", enum: ["autopilot", "approve"], description: "Default autopilot" },
+        },
+        required: ["title", "instruction"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "draft_x_outreach",
+      description:
+        "Write personalized X (Twitter) DMs for the user's X leads and put them in the approval queue. NOTHING is sent by this tool: the user reviews and approves each message on /outreach. Use when asked to 'reach out to the X leads', 'DM them', 'write DMs', or 'contact these people on X'.",
+      parameters: {
+        type: "object",
+        properties: {
+          businessId: str("Optional business UUID to scope the leads"),
+          leadIds: { type: "array", items: { type: "string" }, description: "Specific lead UUIDs to draft for (optional)" },
+          minScore: { type: "number", description: "Only leads with score >= this (default 0)" },
+          limit: { type: "number", description: "How many drafts to write (default 10, max 25)" },
+          tone: str("Optional tone, e.g. 'casual', 'direct', 'technical'"),
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "approve_x_outreach",
+      description:
+        "Send the user's drafted X DMs. Only call this after the user explicitly says to send/approve them. Sends one at a time from their own X account on the cloud computer, after a human decision.",
+      parameters: {
+        type: "object",
+        properties: {
+          ids: { type: "array", items: { type: "string" }, description: "Specific draft ids; omit to approve all drafts" },
+          confirm: { type: "boolean", description: "Must be true — the user confirmed sending" },
+        },
+        required: ["confirm"],
+      },
+    },
+  },
 ];
 
 type Args = {
@@ -397,6 +454,12 @@ type Args = {
   mode?: string;
   note?: string;
   name?: string;
+  title?: string;
+  instruction?: string;
+  leadIds?: string[];
+  tone?: string;
+  ids?: string[];
+  confirm?: boolean;
   channels?: string[];
   pipelineId?: string;
   enabled?: boolean;
@@ -993,6 +1056,96 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
       if (!computersConfigured()) return { result: { error: "Cloud computer not configured." }, blocks: [{ type: "notice", props: { tone: "warn", text: "The cloud computer service isn't configured." } }] };
       await stopUserComputer(ctx.userId).catch(() => {});
       return { result: { ok: true }, blocks: [{ type: "notice", props: { tone: "success", text: "Cloud Computer stopped. Your sign-ins are kept." } }] };
+    }
+
+    case "start_background_task": {
+      const title = String(args.title ?? "").trim();
+      const instruction = String(args.instruction ?? "").trim();
+      if (!title || !instruction) {
+        return { result: { error: "title and instruction are required." }, blocks: [{ type: "notice", props: { tone: "warn", text: "I need a title and instruction to start a task." } }] };
+      }
+      let businessId: string | null = null;
+      if (args.businessId) {
+        const [b] = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.id, args.businessId), eq(businesses.userId, ctx.userId))).limit(1);
+        if (!b) return { result: { error: "Business not found." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That business isn't under your account." } }] };
+        businessId = b.id;
+      }
+      const task = await createTask({ userId: ctx.userId, businessId, title, instruction, mode: args.mode });
+      const runner = await dispatchAgentTask(task.id);
+      return {
+        result: { ok: true, taskId: task.id, runner },
+        blocks: [{ type: "task", props: { id: task.id, title: task.title, status: task.status, mode: task.mode, progress: 0, turns: 0, stepBudget: task.stepBudget, result: null, error: null } }],
+      };
+    }
+
+    case "draft_x_outreach": {
+      if (args.businessId) {
+        const [b] = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.id, args.businessId), eq(businesses.userId, ctx.userId))).limit(1);
+        if (!b) return { result: { error: "Business not found." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That business isn't under your account." } }] };
+      }
+      const { drafted, skipped, alreadyQueued, businessName } = await draftOutreachForLeads(ctx.userId, {
+        businessId: args.businessId,
+        leadIds: args.leadIds,
+        minScore: args.minScore,
+        limit: args.limit,
+        tone: args.tone,
+      });
+
+      if (!drafted.length) {
+        return {
+          result: { ok: true, drafted: 0, alreadyQueued },
+          blocks: [
+            {
+              type: "notice",
+              props: {
+                tone: "info",
+                text: alreadyQueued
+                  ? "Every matching X lead is already in the outreach queue."
+                  : "I couldn't write DMs just now. Make sure you have X leads with a handle, then try again.",
+              },
+            },
+          ],
+        };
+      }
+
+      const who = businessName && businessName !== "our company" ? `${businessName}'s X leads` : "your X leads";
+      return {
+        result: { ok: true, drafted: drafted.length, skipped, alreadyQueued },
+        blocks: [
+          {
+            type: "notice",
+            props: {
+              tone: "success",
+              text: `Drafted ${drafted.length} DM${drafted.length === 1 ? "" : "s"} for ${who}. Nothing is sent yet — review and approve them on the Outreach page.`,
+            },
+          },
+          { type: "outreach", props: { items: drafted.map((i) => ({ id: i.id, name: i.targetName ?? i.targetHandle, handle: i.targetHandle, message: i.message, status: i.status })), total: drafted.length, drafts: drafted.length } },
+        ],
+      };
+    }
+
+    case "approve_x_outreach": {
+      if (args.confirm !== true) {
+        return { result: { error: "The user must confirm before DMs are sent." }, blocks: [{ type: "notice", props: { tone: "warn", text: "I need your explicit confirmation before sending any DM." } }] };
+      }
+      const ids = Array.isArray(args.ids) ? args.ids.filter((id) => typeof id === "string") : undefined;
+      // Drafts written in this same turn must be reviewed first: only older drafts can be approved.
+      const approved = await approveMany(ctx.userId, ids, { createdBefore: new Date(Date.now() - 30_000) });
+      if (!approved) {
+        return { result: { ok: true, approved: 0 }, blocks: [{ type: "notice", props: { tone: "info", text: "There's nothing ready to send yet. If I just drafted them, open the Outreach page to review and approve them." } }] };
+      }
+      if (!(await hasSending(ctx.userId))) {
+        const next = await nextQueued(ctx.userId);
+        if (next) await dispatchOutreachSend(next.id);
+      }
+      const items = await listOutreach(ctx.userId, { limit: 40 });
+      return {
+        result: { ok: true, approved },
+        blocks: [
+          { type: "notice", props: { tone: "success", text: `Approved ${approved} DM${approved === 1 ? "" : "s"}. They send one at a time from your X account; you can watch progress on the Outreach page.` } },
+          { type: "outreach", props: { items: items.slice(0, 12).map((i) => ({ id: i.id, name: i.targetName ?? i.targetHandle, handle: i.targetHandle, message: i.message, status: i.status })), total: items.length } },
+        ],
+      };
     }
 
     default:
