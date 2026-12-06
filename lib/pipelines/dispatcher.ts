@@ -3,6 +3,12 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, pipelines, integrations, outreachLogs, leads } from "@/db";
 import { sendTelegramLeadAlert } from "@/lib/integrations/telegram";
+import {
+  buildWhatsAppAlertParams,
+  isWhatsAppConfigured,
+  sendWhatsAppTemplate,
+  type WhatsAppConfig,
+} from "@/lib/integrations/whatsapp";
 import { sendCompanyEmail } from "@/lib/integrations/email";
 import { resolveOutreachEmail } from "@/lib/pipelines/template";
 
@@ -77,7 +83,33 @@ export async function dispatchPipelineActions(
         }
       }
 
-      // Channel B: Email Outreach (Autonomous Auto-Pilot or Human Approval Queue)
+      // Channel B: WhatsApp Alert (official Cloud API, approved template)
+      if (channels.includes("whatsapp")) {
+        const waIntegration = integrationByProvider.get("whatsapp");
+        const waCfg = waIntegration?.config as WhatsAppConfig | undefined;
+        if (isWhatsAppConfigured(waCfg)) {
+          sendWhatsAppTemplate(
+            waCfg,
+            buildWhatsAppAlertParams(
+              {
+                personName: lead.personName,
+                username: lead.username,
+                platform: lead.platform,
+                score: lead.score,
+                reason: lead.reason,
+                postExcerpt: lead.postExcerpt,
+              },
+              business.name
+            )
+          )
+            .then((res) => {
+              if (!res.ok) console.warn("[pipeline:whatsapp] failed:", res.error);
+            })
+            .catch((err) => console.warn("[pipeline:whatsapp] failed:", err));
+        }
+      }
+
+      // Channel C: Email Outreach (Autonomous Auto-Pilot or Human Approval Queue)
       if (channels.includes("email") && lead.email) {
         const emailContent = resolveOutreachEmail(pipeline, lead, business);
         const isAutoPilot = pipeline.mode === "autopilot";

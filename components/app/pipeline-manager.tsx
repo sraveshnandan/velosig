@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   Mail,
+  MessageCircle,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -294,9 +295,11 @@ export function PipelineManager({
                             ? "Slack"
                             : ch === "discord"
                               ? "Discord"
-                              : ch === "email"
-                                ? "Company Email"
-                                : ch}
+                              : ch === "whatsapp"
+                                ? "WhatsApp"
+                                : ch === "email"
+                                  ? "Company Email"
+                                  : ch}
                       </span>
                     ))}
                   </div>
@@ -539,6 +542,7 @@ function PipelineDialog({
             <div className="grid grid-cols-2 gap-2 text-xs">
               {[
                 { id: "telegram", label: "Telegram Alert", icon: Send },
+                { id: "whatsapp", label: "WhatsApp Alert", icon: MessageCircle },
                 { id: "slack", label: "Slack Channel", icon: MessageSquare },
                 { id: "discord", label: "Discord Ping", icon: Bell },
                 { id: "email", label: "Company Cold Email", icon: Mail },

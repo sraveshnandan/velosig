@@ -58,7 +58,30 @@ export type UiBlock =
   | { type: "bar_chart"; props: { title?: string; data: { label: string; value: number }[] } }
   | { type: "form"; props: { action: string; title: string; description?: string; submitLabel: string; params: Record<string, unknown>; fields: FormField[] } }
   | { type: "preview"; props: { title?: string; label: string; url: string; hint?: string } }
-  | { type: "image"; props: { dataUrl: string; alt?: string } };
+  | { type: "image"; props: { dataUrl: string; alt?: string } }
+  | {
+      type: "task";
+      props: {
+        id: string;
+        title: string;
+        status: string;
+        mode: string;
+        progress: number;
+        turns: number;
+        stepBudget: number;
+        result?: string | null;
+        error?: string | null;
+        steps?: { kind: string; name?: string | null; detail?: string | null }[];
+      };
+    }
+  | {
+      type: "outreach";
+      props: {
+        items: { id: string; name: string; handle: string; message: string; status: string }[];
+        total: number;
+        drafts?: number;
+      };
+    };
 
 export const leadRowSchema: z.ZodType<AssistantLeadRow> = z.object({
   id: z.string(),

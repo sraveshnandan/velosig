@@ -293,7 +293,7 @@ export async function ensureBrowser(id: string, startUrl = "about:blank") {
 }
 
 /** Brings the Chrome window to the front (best effort). */
-async function focusBrowser(id: string) {
+export async function focusChrome(id: string) {
   await exec(id, `command -v xdotool >/dev/null && xdotool search --onlyvisible --class "google-chrome|chromium" windowactivate 2>/dev/null; true`, 10).catch(() => {});
 }
 
@@ -301,7 +301,7 @@ async function focusBrowser(id: string) {
 export async function openUrl(id: string, url: string) {
   const launched = await ensureBrowser(id, url);
   if (launched) return;
-  await focusBrowser(id);
+  await focusChrome(id);
   await act(id, { type: "hotkey", keys: "ctrl+l" });
   await act(id, { type: "type", text: url });
   await act(id, { type: "key", key: "enter" });
@@ -421,6 +421,39 @@ export async function clickExpander(id: string) {
 /** Clicks a post on a results page by (a verbatim piece of) its text, to open or expand it. */
 export async function clickPostText(id: string, snippet: string) {
   return !!(await cdpClick(id, clickTextExpr(snippet.replace(/\s+/g, " ").trim().slice(0, 60))));
+}
+
+/* ---------- Approved-action helpers (used only by the human-approved outreach sender) ---------- */
+
+function selectorCentreExpr(selector: string) {
+  return `(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return null;${CENTER_JS}const c=centre(el);return c?JSON.stringify({...c,label:${JSON.stringify(selector.slice(0, 60))}}):null})()`;
+}
+
+/** True/false + a short text dump for one element. Read-only. */
+export async function elementInfo(id: string, selector: string): Promise<{ found: boolean; text: string | null }> {
+  try {
+    const expr = `(()=>{const el=document.querySelector(${JSON.stringify(selector)});return JSON.stringify({found:!!el,text:el?String(el.innerText||el.getAttribute('aria-label')||'').slice(0,600):null})})()`;
+    const { output } = await exec(id, `python3 "${SCRIPT}" eval ${Buffer.from(expr).toString("base64")} 2>/dev/null`, 20);
+    const parsed = JSON.parse(output.trim().split("\n").pop() || "{}") as { found?: boolean; text?: string | null };
+    return { found: !!parsed.found, text: parsed.text ?? null };
+  } catch {
+    return { found: false, text: null };
+  }
+}
+
+/** Clicks one element by CSS selector (no text allowed-list). Callers must pass a vetted selector. */
+export async function clickElement(id: string, selector: string): Promise<boolean> {
+  return !!(await cdpClick(id, selectorCentreExpr(selector)));
+}
+
+/** Waits until a selector exists (or the timeout passes). */
+export async function waitForSelector(id: string, selector: string, timeoutMs = 15_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await elementInfo(id, selector)).found) return true;
+    await sleep(600);
+  }
+  return false;
 }
 
 /** Browser Back (to return to the results list after opening a post). */
