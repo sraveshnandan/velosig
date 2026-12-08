@@ -79,5 +79,6 @@ When implementing new features, refer to [PRD.md](file:///home/sarvesh/Projects/
 Before considering any task complete, you must run:
 1. `npm run lint` — Must exit with 0 errors and 0 warnings.
 2. `npx tsc --noEmit` — Must exit with 0 TypeScript compilation errors.
-3. **End-to-End Runtime Verification:** Verify every modified flow against live endpoints/routes (including auth/session headers, OAuth/callback flows, database queries, and API routes) and confirm no existing functionality regresses. Never ship unverified code or rely on static checks alone.
-4. Keep all existing features intact when adding new capabilities.
+3. **Local Production Build Gate:** Always run `npm run build` locally and confirm it succeeds with 0 errors **before pushing any changes or creating any PR** to the main repository.
+4. **End-to-End Runtime Verification:** Verify every modified flow against live endpoints/routes (including auth/session headers, OAuth/callback flows, database queries, and API routes) and confirm no existing functionality regresses. Never ship unverified code or rely on static checks alone.
+5. Keep all existing features intact when adding new capabilities.
