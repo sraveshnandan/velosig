@@ -1,18 +1,18 @@
 import { runAgentTask } from "@/lib/agent/run-task";
 import { uuidRe } from "@/lib/leads";
-import { verifyCloudhikeSignature } from "@/lib/jobs/runner";
+import { verifyJobSignature } from "@/lib/jobs/runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * Called by CloudHike Jobs (production) to run one background task. Delivery is at-least-once, so
+ * Called by Appwrite Functions (production) to run one background task. Delivery is at-least-once, so
  * runAgentTask only claims a "queued" task.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
-  if (!verifyCloudhikeSignature(raw, request.headers.get("x-cloudhike-signature"))) {
+  if (!verifyJobSignature(raw, request.headers.get("x-velosig-signature"))) {
     return Response.json({ error: "bad signature" }, { status: 401 });
   }
 

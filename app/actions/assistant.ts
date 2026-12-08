@@ -5,17 +5,23 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { assistantMessages, conversations, db } from "@/db";
 import { getDbUser } from "@/lib/businesses";
 import { performAssistantAction } from "@/lib/ai/assistant/perform";
+import { sanitizeOutputText } from "@/lib/ai/guardrails";
 
 export async function listConversationsAction(): Promise<{ conversations: { id: string; title: string; updatedAt: string }[] }> {
-  const user = await getDbUser();
-  if (!user) return { conversations: [] };
-  const rows = await db
-    .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
-    .from(conversations)
-    .where(eq(conversations.userId, user.id))
-    .orderBy(desc(conversations.updatedAt))
-    .limit(50);
-  return { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
+  try {
+    const user = await getDbUser();
+    if (!user) return { conversations: [] };
+    const rows = await db
+      .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
+      .from(conversations)
+      .where(eq(conversations.userId, user.id))
+      .orderBy(desc(conversations.updatedAt))
+      .limit(50);
+    return { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
+  } catch (err) {
+    console.warn("[assistant] listConversationsAction failed:", (err as Error).message);
+    return { conversations: [] };
+  }
 }
 
 export type AssistantMessageDto = {
@@ -42,7 +48,13 @@ export async function getConversationAction(id: string): Promise<{ messages: Ass
     .where(eq(assistantMessages.conversationId, id))
     .orderBy(asc(assistantMessages.createdAt));
   return {
-    messages: rows.map((m) => ({ id: m.id, role: m.role, content: m.content, blocks: m.blocks, createdAt: m.createdAt.toISOString() })),
+    messages: rows.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.role === "assistant" ? sanitizeOutputText(m.content) : m.content,
+      blocks: m.blocks,
+      createdAt: m.createdAt.toISOString(),
+    })),
   };
 }
 

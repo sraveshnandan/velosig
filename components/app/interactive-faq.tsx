@@ -117,7 +117,7 @@ export function InteractiveFaq() {
               </>
             ) : (
               <>
-                <Sparkles className="size-3.5 text-amber-300 animate-pulse" />
+                <Sparkles className="size-3.5 text-primary animate-pulse" />
                 Ask Scout AI a Custom Question
                 <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                   Live

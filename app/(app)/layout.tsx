@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // The provider polls the active business's latest lead run and shows the floating status
     // card, so progress survives navigation between app pages.
     <LeadRunProvider businessId={activeId} initialUsage={usage}>
-      <div className="flex min-h-screen flex-col md:flex-row">
+      <div className="flex min-h-dvh flex-col bg-background md:flex-row">
         <AppSidebar
           user={{ name: user.name ?? null, email: user.email }}
           businesses={businesses.map((b) => ({
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }))}
           activeBusinessId={activeId}
         />
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="app-content min-w-0 flex-1">{children}</main>
       </div>
     </LeadRunProvider>
   );

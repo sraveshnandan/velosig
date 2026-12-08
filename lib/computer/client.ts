@@ -297,11 +297,22 @@ export async function focusChrome(id: string) {
   await exec(id, `command -v xdotool >/dev/null && xdotool search --onlyvisible --class "google-chrome|chromium" windowactivate 2>/dev/null; true`, 10).catch(() => {});
 }
 
+/**
+ * Clears a stray native dialog (file picker, download prompt, "choose an application") that would
+ * otherwise swallow every click and keystroke, leaving the browser frozen on the previous page.
+ * Escape closes these dialogs; then Chrome is brought back to the front. Best effort.
+ */
+export async function dismissBlockingDialogs(id: string) {
+  await act(id, { type: "key", key: "escape" }).catch(() => {});
+  await sleep(350);
+  await focusChrome(id);
+}
+
 /** Opens a URL in the current tab: ctrl+l, type it, enter. Launches Chrome first if needed. */
 export async function openUrl(id: string, url: string) {
   const launched = await ensureBrowser(id, url);
   if (launched) return;
-  await focusChrome(id);
+  await dismissBlockingDialogs(id);
   await act(id, { type: "hotkey", keys: "ctrl+l" });
   await act(id, { type: "type", text: url });
   await act(id, { type: "key", key: "enter" });

@@ -12,6 +12,7 @@ import { PlatformIcon, ScoreBadge } from "@/components/app/brand";
 import { ComputerScreen, useCountdown, usePreviewUrl } from "@/components/app/computer-screen";
 import type { Usage } from "@/lib/plans";
 import type { RunStatus } from "@/lib/leads";
+import type { SearchScope } from "@/lib/search-scope";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 2_000;
@@ -31,7 +32,7 @@ type LeadRunContext = {
   observeRun: (runId: string) => Promise<void>;
   resetCountdown: string | null;
   /** "quick" = free public web; "deep" = web + the user's cloud computer (connected accounts). */
-  startRun: (mode?: RunMode) => Promise<void>;
+  startRun: (mode?: RunMode, scope?: SearchScope) => Promise<void>;
   /** Bumps whenever lead data changed (new leads saved, run finished) so views can refetch. */
   dataVersion: number;
 };
@@ -214,7 +215,7 @@ export function LeadRunProvider({
     await Promise.all([poll(`/api/leads/runs/${runId}`), refreshUsage()]);
   }, [poll, refreshUsage]);
 
-  const startRun = useCallback(async (mode: RunMode = "quick") => {
+  const startRun = useCallback(async (mode: RunMode = "quick", scope: SearchScope = "all") => {
     if (!businessId || starting) return;
     setStarting(true);
     setStartError(null);
@@ -222,7 +223,7 @@ export function LeadRunProvider({
       const res = await fetch("/api/leads/generate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ businessId, mode }),
+        body: JSON.stringify({ businessId, mode, scope }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         runId?: string; error?: string; code?: string; usage?: Usage;
@@ -332,16 +333,16 @@ function LeadRunCard({
       aria-live="polite"
       className={cn(
         "fixed right-4 bottom-4 z-40 w-[min(320px,calc(100vw-2rem))] animate-in rounded-xl border bg-popover text-popover-foreground shadow-xl shadow-black/30 duration-300 fade-in-0 slide-in-from-bottom-4",
-        needsYou && "border-amber-400/60 ring-1 ring-amber-400/40"
+        needsYou && "border-primary/60 ring-1 ring-primary/40"
       )}
     >
       <div className="flex items-center gap-2 px-3.5 py-2.5">
         <span className="relative flex size-2.5 items-center justify-center">
-          {active && <span className={cn("absolute inset-0 animate-ping rounded-full", needsYou ? "bg-amber-400/60" : "bg-primary/60")} />}
+          {active && <span className={cn("absolute inset-0 animate-ping rounded-full", needsYou ? "bg-primary/60" : "bg-primary/60")} />}
           <span
             className={cn(
               "relative size-2 rounded-full",
-              active && (needsYou ? "bg-amber-400" : "bg-primary"),
+              active && (needsYou ? "bg-primary" : "bg-primary"),
               done && "bg-emerald-400",
               failed && "bg-destructive"
             )}
@@ -352,7 +353,7 @@ function LeadRunCard({
           className={cn(
             "rounded-full px-2 py-0.5 text-[11px] font-medium",
             run.status === "queued" && "bg-secondary text-muted-foreground",
-            run.status === "running" && (needsYou ? "bg-amber-400/15 text-amber-300" : "bg-primary/15 text-primary"),
+            run.status === "running" && (needsYou ? "bg-primary/15 text-primary" : "bg-primary/15 text-primary"),
             done && "bg-emerald-400/15 text-emerald-300",
             failed && "bg-destructive/15 text-destructive"
           )}
@@ -397,9 +398,9 @@ function LeadRunCard({
               </>
             ) : needsYou ? (
               <>
-                <p className="text-sm font-medium text-amber-300">Your agent needs you: {run.humanReason || "a sign-in or verification step"}</p>
+                <p className="text-sm font-medium text-primary">Your agent needs you: {run.humanReason || "a sign-in or verification step"}</p>
                 <p className="text-xs text-muted-foreground">It skips this site if nobody responds within 2 minutes.</p>
-                <Button size="sm" className="gap-1.5 bg-amber-400 text-black hover:bg-amber-300" onClick={onOpenLive}>
+                <Button size="sm" className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/80" onClick={onOpenLive}>
                   <Hand className="size-3.5" /> Open computer
                 </Button>
               </>

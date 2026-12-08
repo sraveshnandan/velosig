@@ -14,11 +14,13 @@ export async function updateLeadStatusAction(id: string, status: Status) {
   const user = await getDbUser();
   if (!user || !uuidRe.test(id) || !STATUSES.includes(status)) return { error: "Not allowed" };
 
-  const owned = db.select({ id: businesses.id }).from(businesses).where(eq(businesses.userId, user.id));
+  const ownedRows = await db.select({ id: businesses.id }).from(businesses).where(eq(businesses.userId, user.id));
+  const ownedIds = ownedRows.map((b) => b.id);
+  if (!ownedIds.length) return { error: "Lead not found" };
   const [row] = await db
     .update(leads)
     .set({ status })
-    .where(and(eq(leads.id, id), inArray(leads.businessId, owned)))
+    .where(and(eq(leads.id, id), inArray(leads.businessId, ownedIds)))
     .returning({ id: leads.id, businessId: leads.businessId });
   if (!row) return { error: "Lead not found" };
 

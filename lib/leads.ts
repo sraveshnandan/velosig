@@ -188,16 +188,19 @@ export async function getActiveRun(businessId: string, connection: typeof db | P
   return run ?? null;
 }
 
+import { type SearchScope } from "@/lib/search-scope";
+
 type CreateRunInput = {
   userId: number;
   businessId: string;
   mode: LeadRunMode;
+  searchScope?: SearchScope;
   notice?: string;
 } & ({ trigger: "manual"; scheduleId?: never } | { trigger: "schedule"; scheduleId: string });
 
 export async function createLeadRun(input: CreateRunInput, transaction?: PlanTransaction) {
   const create = async (tx: PlanTransaction) => {
-    const { userId, businessId, mode, trigger, scheduleId, notice } = input;
+    const { userId, businessId, mode, searchScope = "all", trigger, scheduleId, notice } = input;
     await lockLeadQuota(tx, userId);
     const [business] = await tx.select({ status: businesses.status }).from(businesses)
       .where(and(eq(businesses.id, businessId), eq(businesses.userId, userId)));
@@ -218,7 +221,7 @@ export async function createLeadRun(input: CreateRunInput, transaction?: PlanTra
     if (trigger === "schedule" && !canUseSchedules(usage.plan)) return { kind: "forbidden" } as const;
     if (!allowed) return { kind: "quota", usage } as const;
     const [run] = await tx.insert(leadRuns).values({
-      userId, businessId, mode, trigger, scheduleId, notice, createdAt: now,
+      userId, businessId, mode, searchScope, trigger, scheduleId, notice, createdAt: now,
       leadCap: leadCapFor(usage.plan), currentStep: "Queued", thinking: "Getting ready…",
     }).returning({ id: leadRuns.id });
     return { kind: "created", runId: run.id } as const;
@@ -243,6 +246,13 @@ export type DashboardData = {
   perDay: { date: string; label: string; leads: number }[];
   perPlatform: { platform: LeadPlatform; count: number; percent: number }[];
   recent: LeadPreview[];
+  pipeline: {
+    outreached: number;
+    replies: number;
+    responseRate: number;
+    step2Sent: number;
+  };
+  exportedAt: string;
 };
 
 const dashboardCache = new TtlCache<DashboardData>(15_000, 1000);
@@ -352,6 +362,13 @@ export async function getDashboardData(businessId: string): Promise<DashboardDat
     })),
     perPlatform: platforms,
     recent,
+    pipeline: {
+      outreached: 0,
+      replies: 0,
+      responseRate: 0,
+      step2Sent: 0,
+    },
+    exportedAt: new Date().toISOString(),
   };
 
   dashboardCache.set(businessId, result);
@@ -361,6 +378,7 @@ export async function getDashboardData(businessId: string): Promise<DashboardDat
 function dashboardFromLeads(rows: Lead[], days: Date[], key: (d: Date) => string): DashboardData {
   const perDay = new Map<string, number>();
   const perPlatform = new Map<LeadPlatform, number>();
+  const total = rows.length;
   for (const l of rows) {
     perDay.set(key(l.createdAt), (perDay.get(key(l.createdAt)) ?? 0) + 1);
     perPlatform.set(l.platform, (perPlatform.get(l.platform) ?? 0) + 1);
@@ -393,7 +411,14 @@ function dashboardFromLeads(rows: Lead[], days: Date[], key: (d: Date) => string
     perPlatform: [...perPlatform]
       .sort((a, b) => b[1] - a[1])
       .map(([platform, count]) => ({ platform, count, percent: Math.round((count / rows.length) * 100) })),
-    recent: [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 5).map(pick),
+    recent: total ? [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 5).map(pick) : [],
+    pipeline: {
+      outreached: 0,
+      replies: 0,
+      responseRate: 0,
+      step2Sent: 0,
+    },
+    exportedAt: new Date().toISOString(),
   };
 }
 

@@ -9,7 +9,7 @@ import { cancelAgentTaskAction, getAgentTaskAction, listAgentTasksAction, type T
 const TONE: Record<string, string> = {
   queued: "bg-muted text-muted-foreground",
   running: "bg-primary/10 text-primary",
-  waiting_human: "bg-amber-500/10 text-amber-600",
+  waiting_human: "bg-primary/10 text-primary",
   succeeded: "bg-emerald-500/10 text-emerald-600",
   failed: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",

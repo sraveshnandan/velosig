@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ChatCompletionCreateParamsNonStreaming,
@@ -8,6 +8,7 @@ import type {
 import {
   businesses,
   db,
+  integrations,
   leadRuns,
   leads,
   type Business,
@@ -19,9 +20,9 @@ import {
 import { dispatchLeadAlert } from "@/lib/alerts/webhook";
 import { dispatchPipelineActions } from "@/lib/pipelines/dispatcher";
 import { fetchSubredditRules, extractSubredditFromUrl } from "@/lib/ai/tools/subreddit-rules";
-import { deAnonymizeLead, buildDeanonTrail } from "@/lib/ai/enrichment";
-import { gemini, geminiConfig } from "@/lib/ai/gemini";
-import { geminiJson } from "@/lib/ai/gemini";
+import { deAnonymizeLead, buildDeanonTrail, extractBioSignals } from "@/lib/ai/enrichment";
+import { cerebrasConfig, chatCompletionWithFallback, geminiJson, isTimeoutError, optionalGeminiConfig } from "@/lib/ai/gemini";
+import { getUserAiTarget } from "@/lib/ai/user-providers";
 import {
   SEARCH_TOOLS,
   cleanDomain,
@@ -32,6 +33,7 @@ import {
   type SourceResult,
   type ToolArgs,
 } from "@/lib/ai/tools";
+import type { ByokEnrichmentKeys } from "@/lib/ai/tools/find-email";
 import { clip, hostOf, isLoginWalled, limiter } from "@/lib/ai/tools/shared";
 import {
   HOT_SCORE,
@@ -49,6 +51,7 @@ import {
 } from "@/lib/ai/lead-common";
 import { releaseComputer, runDeepSearch } from "@/lib/ai/computer-agent";
 import { freeCapNotice, PRO_MAX_LEADS_PER_RUN } from "@/lib/plans";
+import { parseSearchScope, type SearchScope } from "@/lib/search-scope";
 
 /* ---------- Limits ---------- */
 
@@ -155,16 +158,65 @@ function parseDate(v?: string | null) {
   return Number.isNaN(t) || t > Date.now() + DAY_MS ? null : new Date(t);
 }
 
+const SCOPE_GUIDANCE: Record<SearchScope, { plan: string; qualify: string; draft: string }> = {
+  all: {
+    plan: "Cover the best-fit audience from the business profile across individuals, startups, and companies.",
+    qualify: "Score fitScore based on how well the author matches the business's target audience and buyer roles.",
+    draft: "Match the tone of the poster (casual for solo creators, ROI-focused for founders/teams).",
+  },
+  individual: {
+    plan: "TARGET SEGMENT: INDIVIDUALS (solo users, creators, consumers, freelancers). Prioritize Reddit, Bluesky, and web/X queries using personal-use, solo-workflow, and 'alternative to <tool>' phrasing.",
+    qualify: "TARGET SEGMENT: INDIVIDUALS. Do NOT penalize posts for lacking a company name, domain, or job title. Score fitScore on personal need, urgency, and solo/prosumer fit. Reject corporate RFP/procurement posts.",
+    draft: "TARGET SEGMENT: INDIVIDUALS. Keep outreach casual, helpful, and friction-free (self-serve / quick-try CTA rather than enterprise sales calls).",
+  },
+  company: {
+    plan: "TARGET SEGMENT: COMPANIES (SMBs, startups, agencies, 2-200 person teams). Prioritize LinkedIn posts/profiles, Reddit (r/SaaS, r/Entrepreneur, r/smallbusiness), Hacker News, and web queries about team workflows, hiring, and ROI.",
+    qualify: "TARGET SEGMENT: COMPANIES (SMBs & startups). Reward founders, owners, operators, and team-level workflow pain. Down-rank purely hobbyist/personal posts unless they indicate a business.",
+    draft: "TARGET SEGMENT: COMPANIES. Focus on practical outcomes, saving team time, and fast ROI.",
+  },
+  enterprise: {
+    plan: "TARGET SEGMENT: ENTERPRISE (mid-market & large organizations, 200+ employees). Prioritize LinkedIn, Hacker News, GitHub orgs, and web queries around scale bottlenecks, security/compliance (SOC2, SSO, audit), vendor evaluation, and leadership (VP, Director, CTO, Head of).",
+    qualify: "TARGET SEGMENT: ENTERPRISE. Heavily reward identifiable company, companyDomain, and senior decision-maker roles (VP, Director, Head, C-level) or multi-team/compliance intent. Reject or score low on solo/hobbyist/consumer posts.",
+    draft: "TARGET SEGMENT: ENTERPRISE. Write concise, executive, consultative outreach focused on reliability, security, and measurable org-wide impact.",
+  },
+};
+
 /** Deterministic plan used when the model's plan is unavailable. */
-function fallbackPlan(b: Business): LeadQuery[] {
+function fallbackPlan(b: Business, scope: SearchScope): LeadQuery[] {
   const pains = b.idealCustomerProfile?.painPoints ?? [];
   const out: LeadQuery[] = [];
-  b.keywords.slice(0, 4).forEach((k) => out.push({ query: k, platform: "reddit" }));
-  pains.slice(0, 2).forEach((p) => out.push({ query: p, platform: "reddit" }));
-  b.keywords.slice(0, 2).forEach((k) => out.push({ query: k, platform: "hackernews" }));
-  b.competitors.slice(0, 2).forEach((c) => out.push({ query: `alternative to ${c}`, platform: "web" }));
-  b.keywords.slice(0, 2).forEach((k) => out.push({ query: k, platform: "bluesky" }));
-  if (!out.length) out.push({ query: `recommend a tool for ${b.industry || b.name}`, platform: "reddit" });
+  const industry = b.industry || b.name || "software";
+
+  if (scope === "individual") {
+    b.keywords.slice(0, 3).forEach((k) => out.push({ query: k, platform: "reddit" }));
+    pains.slice(0, 2).forEach((p) => out.push({ query: p, platform: "reddit" }));
+    b.competitors.slice(0, 2).forEach((c) => out.push({ query: `alternative to ${c}`, platform: "reddit" }));
+    b.keywords.slice(0, 2).forEach((k) => out.push({ query: k, platform: "bluesky" }));
+    b.keywords.slice(0, 2).forEach((k) => out.push({ query: `best tool for ${k}`, platform: "web" }));
+  } else if (scope === "enterprise") {
+    b.keywords.slice(0, 2).forEach((k) => {
+      out.push({ query: `enterprise ${k}`, platform: "web", site: "linkedin.com/posts" });
+      out.push({ query: `VP Head ${k}`, platform: "web", site: "linkedin.com/in" });
+    });
+    b.keywords.slice(0, 2).forEach((k) => out.push({ query: `${k} scale compliance`, platform: "hackernews" }));
+    b.competitors.slice(0, 2).forEach((c) => out.push({ query: `enterprise alternative to ${c}`, platform: "web" }));
+    b.keywords.slice(0, 2).forEach((k) => out.push({ query: k, platform: "reddit" }));
+  } else {
+    b.keywords.slice(0, 2).forEach((k) => {
+      out.push({ query: k, platform: "web", site: "linkedin.com/posts" });
+      out.push({ query: `founder ${k}`, platform: "web", site: "linkedin.com/in" });
+    });
+    b.keywords.slice(0, 3).forEach((k) => out.push({ query: k, platform: "reddit" }));
+    pains.slice(0, 2).forEach((p) => out.push({ query: p, platform: "reddit" }));
+    b.keywords.slice(0, 2).forEach((k) => out.push({ query: k, platform: "hackernews" }));
+    b.competitors.slice(0, 2).forEach((c) => out.push({ query: `alternative to ${c}`, platform: "web" }));
+    b.keywords.slice(0, 1).forEach((k) => out.push({ query: k, platform: "bluesky" }));
+    b.keywords.slice(0, 2).forEach((k) => {
+      out.push({ query: `startups ${k}`, platform: "web" });
+      out.push({ query: `companies ${k}`, platform: "web" });
+    });
+  }
+  if (!out.length) out.push({ query: `recommend a tool for ${industry}`, platform: "web", site: "linkedin.com/posts" });
   return out.slice(0, 12);
 }
 
@@ -181,6 +233,7 @@ function friendlyError(err: unknown) {
   if (e?.status === 401) return "The AI provider rejected the API key.";
   if (e?.status === 429) return "The AI provider is rate-limiting requests. Please try again in a minute.";
   if (typeof e?.status === "number" && e.status >= 500) return "The AI provider is having issues. Please try again.";
+  if (isTimeoutError(err)) return "The AI provider stopped responding (network timeout). Nothing was lost — please run the search again in a minute.";
   if (/GEMINI_API_KEY/.test(e?.message ?? "")) return "The AI agent is not configured (GEMINI_API_KEY missing).";
   return clip(e?.message || "Lead generation failed unexpectedly.", 300);
 }
@@ -212,13 +265,15 @@ export async function runLeadAgent(runId: string): Promise<LeadAgentResult> {
   const { state, phase, report, flush } = createReporter(runId);
   const hardStop = AbortSignal.timeout(deep ? DEEP_WEB_BUDGET.hard : BUDGET.hard);
   let computerUserId: number | null = null;
+  let notice: string | null = claimed.notice;
 
   try {
     const [business] = await db.select().from(businesses).where(eq(businesses.id, claimed.businessId)).limit(1);
     if (!business) throw new Error("This business no longer exists.");
-    geminiConfig(); // throws early if the key is missing
+    if (!optionalGeminiConfig() && !cerebrasConfig() && !(await getUserAiTarget(claimed.userId))) {
+      throw new Error("Connect an AI model in Marketplace or configure a platform AI provider.");
+    }
 
-    let notice = claimed.notice;
     if (!deep) {
       await agentPipeline(claimed, business, { report, state, signal: hardStop, leadCap, budget: BUDGET });
     } else {
@@ -274,6 +329,34 @@ export async function runLeadAgent(runId: string): Promise<LeadAgentResult> {
     console.error("[lead-agent] run failed:", err);
     const error = friendlyError(err);
     await flush();
+
+    // A stall late in the run (typically the AI provider timing out while drafting) must never
+    // throw away leads that were already saved: finish the run as succeeded with what we have.
+    if (state.leadsFound > 0) {
+      const stoppedEarly = isTimeoutError(err)
+        ? "The AI provider stalled before the outreach drafts were finished, so this run stopped early. Every lead found so far is saved — run the search again to top it up."
+        : "This run stopped early, but every lead found so far is saved — run the search again to top it up.";
+      const partialNotice = [notice, stoppedEarly].filter(Boolean).join(" ");
+      await db
+        .update(leadRuns)
+        .set({
+          status: "succeeded",
+          progress: 100,
+          currentStep: `Done — ${state.leadsFound} lead${state.leadsFound === 1 ? "" : "s"} found (finished early)`,
+          error: null,
+          thinking: null,
+          needsHuman: false,
+          notice: partialNotice,
+          leadsFound: state.leadsFound,
+          hotLeads: state.hotLeads,
+          emailsFound: state.emailsFound,
+          finishedAt: new Date(),
+        })
+        .where(and(eq(leadRuns.id, runId), eq(leadRuns.status, "running")))
+        .catch((e) => console.error("[lead-agent] could not mark run finished early:", e));
+      return { status: "succeeded", leadsFound: state.leadsFound };
+    }
+
     await db
       .update(leadRuns)
       .set({
@@ -305,10 +388,17 @@ type PipelineCtx = {
 };
 
 async function agentPipeline(run: LeadRun, business: Business, { report, state, signal, budget, leadCap }: PipelineCtx) {
+  const aiTarget = await getUserAiTarget(run.userId);
+  const llmTargets = aiTarget ? [aiTarget] : [];
+  if (aiTarget) {
+    await report({ thinking: `Trying your ${aiTarget.provider} model (${aiTarget.model}) first; platform fallback stays available…` });
+  }
   const started = Date.now();
   const elapsed = () => Date.now() - started;
   const before = (phase: keyof Budget) => elapsed() < budget[phase] && !signal.aborted;
   const tools = createToolContext(signal, 12);
+  const scope = parseSearchScope(run.searchScope);
+  const scopeGuide = SCOPE_GUIDANCE[scope];
   const brief = businessBrief(business);
   const candidateTarget = Math.max(30, leadCap * 3);
   const ownHost = hostOf(business.website);
@@ -337,11 +427,13 @@ async function agentPipeline(run: LeadRun, business: Business, { report, state, 
 - "alternative to <competitor>" / "<competitor> too expensive"
 - recommendation requests ("recommend a tool for …", "what do you use for …")
 - hiring signals that imply the need (e.g. "hiring SDR" for a sales tool)
-Platforms in priority order: reddit (most queries), hackernews, bluesky, then web. Use github only for developer tools. For web queries you may set "site" to one of: x.com, linkedin.com/posts, quora.com, indiehackers.com, producthunt.com, g2.com, capterra.com.
+- company and startup targeting: "startups using [tool]", "enterprises in [industry]", "companies hiring for [role]")
+${scopeGuide.plan}
+Platforms in priority order: web with site "linkedin.com/posts" or "linkedin.com/in" (prioritize LinkedIn for B2B contact & email discovery), reddit, hackernews, bluesky, then other web (x.com, quora.com, indiehackers.com, producthunt.com, g2.com, capterra.com). Use github only for developer tools.
 Queries must be 2-8 words, no quotes or boolean operators, no hashtags.
 Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernews"|"bluesky"|"github"|"web","site":string|null}]}`,
       brief,
-      { signal, maxTokens: 4_000 }
+      { signal, maxTokens: 4_000, targets: llmTargets }
     );
     if (result) plan = result.queries.slice(0, 12).map((q) => ({ query: q.query, platform: q.platform, site: q.site }));
   } catch (err) {
@@ -349,7 +441,7 @@ Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernew
     geminiError = err;
     console.warn("[lead-agent] planning failed, using fallback plan:", (err as Error).message);
   }
-  if (plan.length < 3) plan = fallbackPlan(business);
+  if (plan.length < 3) plan = fallbackPlan(business, scope);
   plan.sort((a, b) => PLATFORM_PRIORITY[a.platform] - PLATFORM_PRIORITY[b.platform]);
 
   const sources = new Set<string>();
@@ -408,7 +500,9 @@ Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernew
   }
 
   async function searchLoop() {
-    const { model, temperature } = geminiConfig();
+    const settings = optionalGeminiConfig();
+    const model = settings?.model ?? llmTargets[0]?.model ?? "gpt-oss-120b";
+    const temperature = settings?.temperature ?? llmTargets[0]?.temperature ?? 0.2;
     const messages: ChatCompletionMessageParam[] = [
       {
         role: "system",
@@ -438,7 +532,7 @@ Public data only: never log in anywhere and never post anything.`,
         max_tokens: 4_000,
         temperature,
       };
-      const res = await gemini().chat.completions.create(params, { signal });
+      const res = await chatCompletionWithFallback(params, { signal, targets: llmTargets });
       const message = res.choices[0]?.message;
       if (!message) break;
 
@@ -534,6 +628,7 @@ Reject (isLead=false): posts by the business itself, competitor or vendor market
 ${recencyRule()}
 Prefer the most recent posts where the author clearly needs a solution like this.
 intentScore (0-100, e.g. 85 — NOT 0-10): how clearly the author is looking for / about to buy a solution. fitScore (0-100): how well they match the target audience and buyer roles.
+${scopeGuide.qualify}
 reason: ONE sentence on why they are (or aren't) a lead, quoting their need.
 Only fill personName, role, company, companyDomain, location when stated in the post or author name — never guess. companyDomain is a bare domain like "acme.com".
 postExcerpt: the most relevant quote from the post, max 300 chars.
@@ -572,7 +667,7 @@ ${brief}`;
 
     let result: z.infer<typeof qualifyBatchSchema> | null = null;
     try {
-      result = await geminiJson(qualifyBatchSchema, qualifySystem, `Posts:\n${user}`, { signal, maxTokens: 6_000 });
+      result = await geminiJson(qualifyBatchSchema, qualifySystem, `Posts:\n${user}`, { signal, maxTokens: 6_000, targets: llmTargets });
     } catch (err) {
       if (signal.aborted) return;
       geminiError ??= err;
@@ -621,6 +716,7 @@ ${brief}`;
           fitScore: q.fitScore,
           score: total,
           reason: q.reason,
+          searchScope: scope,
           source: "web",
         })
         .onConflictDoNothing()
@@ -688,8 +784,29 @@ ${brief}`;
 
   if (!saved.length && !qualifyOk && geminiError && (candidates.length || !searchCompleted)) throw geminiError;
 
-  /* 5. Enrich & Find emails (Phase 4: Signal-Stacking & De-Anonymization) ------------------- */
+  /* 5. Enrich & Find emails (Phase 4: Signal-Stacking & De-Anonymization + BYOK Waterfall) --- */
   if (saved.length) await report({ step: "Finding public emails & verifying profiles", progress: 77 });
+
+  const userEnrichmentRows =
+    run.userId != null
+      ? await db
+          .select({ provider: integrations.provider, config: integrations.config })
+          .from(integrations)
+          .where(and(eq(integrations.userId, run.userId), eq(integrations.enabled, true), inArray(integrations.provider, ["hunter", "prospeo", "apollo", "snov"])))
+      : [];
+
+  const byokKeys: ByokEnrichmentKeys = {};
+  for (const row of userEnrichmentRows) {
+    const cfg = (row.config ?? {}) as Record<string, unknown>;
+    if (row.provider === "hunter" && typeof cfg.apiKey === "string") byokKeys.hunter = cfg.apiKey;
+    if (row.provider === "prospeo" && typeof cfg.apiKey === "string") byokKeys.prospeo = cfg.apiKey;
+    if (row.provider === "apollo" && typeof cfg.apiKey === "string") byokKeys.apollo = cfg.apiKey;
+    if (row.provider === "snov") {
+      if (typeof cfg.clientId === "string") byokKeys.snovClientId = cfg.clientId;
+      if (typeof cfg.clientSecret === "string") byokKeys.snovClientSecret = cfg.clientSecret;
+    }
+  }
+
   let emailsChecked = 0;
   await Promise.all(
     saved.map((lead) =>
@@ -697,6 +814,15 @@ ${brief}`;
         if (!before("email")) return;
         await report({ thinking: `De-anonymizing profile and searching contact info for ${lead.personName ?? lead.username ?? lead.company ?? "this lead"}…` });
         try {
+          const publicText = `${lead.candidate.title}\n${lead.candidate.text}`;
+          const bioSignals = extractBioSignals(publicText);
+          const linkedinUrl =
+            /linkedin\.com\/in\//i.test(lead.candidate.url)
+              ? lead.candidate.url
+              : bioSignals.linkedinSlug
+                ? `https://www.linkedin.com/in/${bioSignals.linkedinSlug}`
+                : null;
+
           // Phase 4: Signal-Stacking — detect bio links, GitHub profiles, and linked properties
           const enriched = await deAnonymizeLead(tools, {
             username: lead.username,
@@ -706,7 +832,7 @@ ${brief}`;
             companyDomain: lead.companyDomain,
             email: lead.email,
             platform: lead.candidate.platform,
-            publicText: `${lead.candidate.title}\n${lead.candidate.text}`,
+            publicText,
           }).catch(() => null);
 
           if (enriched) {
@@ -717,11 +843,14 @@ ${brief}`;
             if (enriched.email && !lead.email) lead.email = enriched.email;
           }
 
-          // Step 3: Match against company domain /team or Hunter.io API
+          // Step 3: Free OSINT (GitHub commit events, /, /contact, /about, /team, /privacy) + BYOK Waterfall
           const hit = await findEmail(tools, {
             personName: lead.personName,
             companyDomain: lead.companyDomain,
-            publicText: `${lead.candidate.title}\n${lead.candidate.text}`,
+            publicText,
+            githubUser: bioSignals.githubUser,
+            linkedinUrl,
+            byokKeys,
           });
 
           if (hit) {
@@ -803,6 +932,7 @@ Skip this paragraph entirely if the community bans self-promotion or if the conn
 - If bansLinks is true: produce a text-only replyComment with zero URLs.
 - If bansPromotion is true: skip the disclosure paragraph entirely; replyComment must be 100% helpful advice only.
 - Write naturally like a peer, in the language of the post.
+- ${scopeGuide.draft}
 
 Reply with ONLY JSON: {"drafts":[{"index":number,"replyComment":string,"directMessage":string,"coldEmail":{"subject":string,"body":string}|null}]}
 
@@ -840,7 +970,7 @@ ${brief}`;
 
         let result: z.infer<typeof draftBatchSchema> | null = null;
         try {
-          result = await geminiJson(draftBatchSchema, draftSystem, `Leads:\n${user}`, { signal, maxTokens: 6_000 });
+          result = await geminiJson(draftBatchSchema, draftSystem, `Leads:\n${user}`, { signal, maxTokens: 6_000, targets: llmTargets });
         } catch (err) {
           if (signal.aborted) return;
           console.warn("[lead-agent] draft batch failed:", (err as Error).message);

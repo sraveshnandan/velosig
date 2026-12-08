@@ -128,3 +128,135 @@ export function HubSpotLogo({ className = "size-5" }: { className?: string }) {
     </svg>
   );
 }
+
+export function OpenAILogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#10A37F" />
+      <path
+        d="M17.85 10.78a3.58 3.58 0 0 0-.31-2.94 3.63 3.63 0 0 0-3.9-1.74A3.59 3.59 0 0 0 10.94 5a3.63 3.63 0 0 0-3.46 2.51 3.58 3.58 0 0 0-2.39 1.74 3.63 3.63 0 0 0 .45 4.25 3.58 3.58 0 0 0 .31 2.94 3.63 3.63 0 0 0 3.9 1.74A3.59 3.59 0 0 0 12.45 19a3.63 3.63 0 0 0 3.46-2.51 3.58 3.58 0 0 0 2.39-1.74 3.63 3.63 0 0 0-.45-3.97Zm-5.4 7.26a2.69 2.69 0 0 1-1.73-.63l.09-.05 2.87-1.66a.47.47 0 0 0 .24-.41v-4.05l1.21.7a.04.04 0 0 1 .02.03v3.36a2.71 2.71 0 0 1-2.7 2.71Zm-5.82-2.48a2.7 2.7 0 0 1-.32-1.82l.09.05 2.87 1.66a.47.47 0 0 0 .47 0l3.51-2.03v1.4a.04.04 0 0 1-.02.04l-2.91 1.68a2.71 2.71 0 0 1-3.69-.98Zm-.76-6.29a2.7 2.7 0 0 1 1.41-1.19v3.41a.46.46 0 0 0 .23.4l3.51 2.02-1.21.7a.04.04 0 0 1-.04 0L6.86 13a2.71 2.71 0 0 1-.99-3.73Zm9.97 2.32-3.51-2.03 1.21-.7a.04.04 0 0 1 .04 0l2.91 1.68a2.71 2.71 0 0 1-.42 4.89v-3.43a.47.47 0 0 0-.23-.41Zm1.21-1.82-.09-.05-2.87-1.66a.47.47 0 0 0-.47 0L10.1 10.1v-1.4a.04.04 0 0 1 .02-.04l2.91-1.68a2.71 2.71 0 0 1 4.02 2.8Zm-7.58 2.49-1.21-.7a.04.04 0 0 1-.02-.04V8.16a2.71 2.71 0 0 1 4.44-2.08l-.09.05-2.87 1.66a.47.47 0 0 0-.24.41l-.01 4.06Zm.66-1.42 1.56-.9 1.56.9v1.8l-1.56.9-1.56-.9v-1.8Z"
+        fill="white"
+      />
+    </svg>
+  );
+}
+
+export function GoogleGeminiLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <defs>
+        <linearGradient id="gemini-star" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#4285F4" />
+          <stop offset="50%" stopColor="#9B72CB" />
+          <stop offset="100%" stopColor="#D96570" />
+        </linearGradient>
+      </defs>
+      <rect width="24" height="24" rx="6" fill="#0F172A" />
+      <path
+        d="M12 4.2C12.35 8.45 15.55 11.65 19.8 12C15.55 12.35 12.35 15.55 12 19.8C11.65 15.55 8.45 12.35 4.2 12C8.45 11.65 11.65 8.45 12 4.2Z"
+        fill="url(#gemini-star)"
+      />
+    </svg>
+  );
+}
+
+export function CerebrasLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#F15A29" />
+      <path
+        d="M15.8 8.3A5.2 5.2 0 0 0 7 12a5.2 5.2 0 0 0 8.8 3.7"
+        stroke="white"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+      <circle cx="15.8" cy="12" r="1.6" fill="white" />
+    </svg>
+  );
+}
+
+export function GroqLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#F55036" />
+      <path
+        d="M12 6.5A5.5 5.5 0 1 0 17.5 12H13.5"
+        stroke="white"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="1.4" fill="white" />
+    </svg>
+  );
+}
+
+export function OpenRouterLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#6366F1" />
+      <path
+        d="M5.5 12H11L15.5 7.5M11 12L15.5 16.5M16 7.5H18.5V10M16 16.5H18.5V14"
+        stroke="white"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function HunterLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#FA5320" />
+      <circle cx="12" cy="12" r="5" stroke="white" strokeWidth="2" />
+      <path d="M12 5V8M12 16V19M5 12H8M16 12H19" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="1.5" fill="white" />
+    </svg>
+  );
+}
+
+export function ProspeoLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#2563EB" />
+      <path
+        d="M8.5 17.5V7H13C15.1 7 16.5 8.3 16.5 10.2C16.5 12.1 15.1 13.4 13 13.4H8.5"
+        stroke="white"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ApolloLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#FACC15" />
+      <path
+        d="M7.5 17.5L12 6.5L16.5 17.5M9.2 14H14.8"
+        stroke="#111827"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function SnovLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <rect width="24" height="24" rx="6" fill="#7C3AED" />
+      <path
+        d="M15.5 8.5C14.8 7.6 13.5 7 12 7C9.8 7 8.5 8.1 8.5 9.6C8.5 12.8 15.5 11.2 15.5 14.4C15.5 15.9 14.2 17 12 17C10.3 17 9 16.3 8.3 15.3"
+        stroke="white"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

@@ -26,12 +26,10 @@ export function PricingView({ signedIn = false }: { signedIn?: boolean }) {
     <div className="min-h-screen bg-background text-foreground">
       <SaasNavbar signedIn={signedIn} />
 
-      <main className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-24">
+      <main className="relative overflow-hidden mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-24 reflect-orb">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            Pricing
-          </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
+          <span className="reflect-pill">Pricing</span>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">
             Simple, transparent pricing.
           </h1>
           <p className="mt-4 text-sm text-muted-foreground sm:text-base">

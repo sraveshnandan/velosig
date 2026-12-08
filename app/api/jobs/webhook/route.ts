@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db, leadRuns } from "@/db";
-import { verifyCloudhikeSignature } from "@/lib/jobs/runner";
+import { verifyJobSignature } from "@/lib/jobs/runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,12 +13,12 @@ type FinishedJob = {
 };
 
 /**
- * CloudHike posts the finished job here. The agent normally finalizes the run itself; this only
+ * Appwrite job_dispatcher posts the finished job here. The agent normally finalizes the run itself; this only
  * repairs runs left non-final (e.g. the job timed out or the worker was cancelled).
  */
 export async function POST(request: Request) {
   const raw = await request.text();
-  if (!verifyCloudhikeSignature(raw, request.headers.get("x-cloudhike-signature"))) {
+  if (!verifyJobSignature(raw, request.headers.get("x-velosig-signature"))) {
     return Response.json({ error: "bad signature" }, { status: 401 });
   }
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "invalid JSON" }, { status: 400 });
   }
-  const jobRunId = job.id ?? request.headers.get("x-cloudhike-run-id");
+  const jobRunId = job.id ?? request.headers.get("x-velosig-run-id");
   if (!jobRunId || !job.status || job.status === "queued" || job.status === "running") return Response.json({ ok: true });
 
   const succeeded = job.status === "succeeded";

@@ -1,0 +1,117 @@
+{
+  "skills": {
+    "appwrite-cli": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "9d47f691eb40efcd98d86664dac5ca9c8bfca785901e0817b21d6cda4b9cb49d",
+      "skillPath": "skills/appwrite-cli/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-dart": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "594251f06135ed36eeed3d83dba36c90828be41a349a56b633f07cfe344c1772",
+      "skillPath": "skills/appwrite-dart/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-dotnet": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "a66e5efa91fa944fd5270ef80586c380d4ee36a94e56dc45f067534b79482da7",
+      "skillPath": "skills/appwrite-dotnet/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-go": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "fe27c8e5f61bbfc461c2cc2d640853277e1b433fe7dc9401590773f5e0767826",
+      "skillPath": "skills/appwrite-go/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-kotlin": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "8126740b18cd35fe5d33831d541a19320f8d22cc3d18526306913ee0ab332178",
+      "skillPath": "skills/appwrite-kotlin/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-php": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "63a70c87e3796984ee5a9c09bb9fe44a063da7e8d29f524b738551a2aa4486c1",
+      "skillPath": "skills/appwrite-php/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-python": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "7d5db1a6b504c9dd64bc936d8dbe0e5fb8a29a906f9f011bd7dd91d892e2d107",
+      "skillPath": "skills/appwrite-python/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-review-learn": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "524c865b767f142a1a19f899ebeaa83f94c8da0e494d61476ae3086a30df49b6",
+      "skillPath": "skills/appwrite-review-learn/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-review-loop": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "afce83d71fdeea18ea649d81d2cee18358b33616e1481c23ab149bba5fc2a138",
+      "skillPath": "skills/appwrite-review-loop/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-review-setup": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "fc90573883e58206254a780bda42d74aebe798da82f1af2f6788802b6bd4d62b",
+      "skillPath": "skills/appwrite-review-setup/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-review-status": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "8ed942898301d40fca50cc907d7ec8cc95633d202dc6245953258a1292129cc8",
+      "skillPath": "skills/appwrite-review-status/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-review-threads": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "4df388b65386105109cbf40132e0d0d950558538e650def05691ab2aea0e837b",
+      "skillPath": "skills/appwrite-review-threads/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-ruby": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "8db619d3d0c5cd121f965c51c6a94de85ac50b11c721b25df92aaa7cc72afd56",
+      "skillPath": "skills/appwrite-ruby/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-rust": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "057eb6417a50f5a5bbcba1d15513e5a46ee1cf00ab82f9d259e6bda1925f2e19",
+      "skillPath": "skills/appwrite-rust/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-swift": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "3623e23acb767b05937b1c639c0bb26b7423989b138f15bb2088b4e501e92b97",
+      "skillPath": "skills/appwrite-swift/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    },
+    "appwrite-typescript": {
+      "commit": "6c5a1dd1b8b7d36213f74f96845bd5f26575480b",
+      "computedHash": "27a5af695061d6a0711ede2f45d932dd1db9884665dfe0e269794b53e3fcb50e",
+      "skillPath": "skills/appwrite-typescript/SKILL.md",
+      "source": "appwrite/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

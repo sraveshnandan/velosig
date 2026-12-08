@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { saveIntegrationAction, deleteIntegrationAction, testIntegrationAction } from "@/app/actions/integrations";
+import { saveIntegrationAction, deleteIntegrationAction, listAiModelsAction, testIntegrationAction } from "@/app/actions/integrations";
 import type { Integration } from "@/db/schema";
 import {
   TelegramLogo,
@@ -24,12 +24,21 @@ import {
   SmartleadLogo,
   InstantlyLogo,
   HubSpotLogo,
+  OpenAILogo,
+  GoogleGeminiLogo,
+  CerebrasLogo,
+  GroqLogo,
+  OpenRouterLogo,
+  HunterLogo,
+  ProspeoLogo,
+  ApolloLogo,
+  SnovLogo,
 } from "@/components/app/company-logos";
 
 export type PluginDef = {
   provider: string;
   name: string;
-  category: "alerts" | "inbox" | "crm" | "social";
+  category: "alerts" | "inbox" | "crm" | "social" | "enrichment" | "ai";
   description: string;
   logo: React.ComponentType<{ className?: string }>;
   badge?: string;
@@ -39,6 +48,8 @@ export type PluginDef = {
     placeholder: string;
     type?: string;
     helpText?: string;
+    suggestions?: string[];
+    required?: boolean;
   }>;
   connectionSteps: string[];
 };
@@ -213,6 +224,130 @@ export const MARKETPLACE_PLUGINS: PluginDef[] = [
       "Click 'Create app', copy the Private App Access Token, and paste it below.",
     ],
   },
+  {
+    provider: "hunter",
+    name: "Hunter.io (BYOK)",
+    category: "enrichment",
+    description: "Find & verify work emails by domain and name using your own Hunter API key (50 free credits/month).",
+    logo: HunterLogo,
+    badge: "BYOK · 50 Free/mo",
+    fields: [
+      { key: "apiKey", label: "Hunter API Key", placeholder: "Your Hunter.io API key", type: "password", helpText: "Found in Hunter -> API -> API Keys" },
+    ],
+    connectionSteps: [
+      "Create a free account at hunter.io (no credit card required).",
+      "Open API -> API Keys in your Hunter dashboard.",
+      "Copy your API key and paste it below, then click Test Connection.",
+    ],
+  },
+  {
+    provider: "prospeo",
+    name: "Prospeo (BYOK)",
+    category: "enrichment",
+    description: "Convert LinkedIn profiles & domains into verified B2B emails (~75 free credits on signup).",
+    logo: ProspeoLogo,
+    badge: "BYOK · LinkedIn",
+    fields: [
+      { key: "apiKey", label: "Prospeo API Key", placeholder: "Your Prospeo API key", type: "password", helpText: "Found in Prospeo -> API" },
+    ],
+    connectionSteps: [
+      "Sign up at prospeo.io for free (~75 email credits included).",
+      "Navigate to the API tab and copy your X-KEY / API key.",
+      "Paste it below to prioritize LinkedIn-to-email enrichment.",
+    ],
+  },
+  {
+    provider: "apollo",
+    name: "Apollo.io (BYOK)",
+    category: "enrichment",
+    description: "Match B2B decision-makers across 270M+ contacts using your Apollo key (~75 free credits/month).",
+    logo: ApolloLogo,
+    badge: "BYOK · 270M+ DB",
+    fields: [
+      { key: "apiKey", label: "Apollo API Key", placeholder: "Your Apollo.io API key", type: "password", helpText: "Settings -> Integrations -> API -> API Keys" },
+    ],
+    connectionSteps: [
+      "Sign in to app.apollo.io (free tier includes ~900 credits/year).",
+      "Go to Settings -> Integrations -> API and generate an API key.",
+      "Paste it below to enable Apollo People Match in your enrichment waterfall.",
+    ],
+  },
+  {
+    provider: "snov",
+    name: "Snov.io (BYOK)",
+    category: "enrichment",
+    description: "Look up verified work emails by name and domain (50 free credits every 30 days).",
+    logo: SnovLogo,
+    badge: "BYOK · 50 Free/mo",
+    fields: [
+      { key: "clientId", label: "API User ID (Client ID)", placeholder: "Your Snov.io Client ID", helpText: "Account -> API -> API User ID" },
+      { key: "clientSecret", label: "API Secret (Client Secret)", placeholder: "Your Snov.io Client Secret", type: "password", helpText: "Account -> API -> API Secret" },
+    ],
+    connectionSteps: [
+      "Create a free account at snov.io (50 recurring monthly credits).",
+      "Open Account -> API to copy your Client ID and Client Secret.",
+      "Paste both below and click Test Connection.",
+    ],
+  },
+  ...[
+    {
+      provider: "openai",
+      name: "OpenAI Models",
+      logo: OpenAILogo,
+      description: "Use your OpenAI API key for the assistant and lead-generation agent.",
+      keyUrl: "https://platform.openai.com/api-keys",
+      models: ["gpt-4.1", "gpt-4.1-mini", "o4-mini"],
+    },
+    {
+      provider: "google",
+      name: "Google Gemini Models",
+      logo: GoogleGeminiLogo,
+      description: "Use your Gemini API key and choose the model that best fits your workflow.",
+      keyUrl: "https://aistudio.google.com/apikey",
+      models: ["gemini-3.1-flash-lite", "gemini-3.8-flash"],
+    },
+    {
+      provider: "cerebras",
+      name: "Cerebras Models",
+      logo: CerebrasLogo,
+      description: "Bring your Cerebras key for fast assistant and structured lead-agent calls.",
+      keyUrl: "https://cloud.cerebras.ai/",
+      models: ["qwen-3.8-27b", "gpt-oss-120b"],
+    },
+    {
+      provider: "groq",
+      name: "Groq Models",
+      logo: GroqLogo,
+      description: "Run the assistant and lead agent through Groq's OpenAI-compatible API.",
+      keyUrl: "https://console.groq.com/keys",
+      models: ["llama-3.3-70b-versatile"],
+    },
+    {
+      provider: "openrouter",
+      name: "OpenRouter Models",
+      logo: OpenRouterLogo,
+      description: "Choose from OpenRouter's catalog of supported models with one API key.",
+      keyUrl: "https://openrouter.ai/settings/keys",
+      models: ["openai/gpt-4.1", "anthropic/claude-sonnet-4.5", "google/gemini-3.8-flash"],
+    },
+  ].map((provider) => ({
+    provider: provider.provider,
+    name: `${provider.name} (BYOK)`,
+    category: "ai" as const,
+    description: provider.description,
+    logo: provider.logo,
+    badge: "Your key · your model",
+    fields: [
+      { key: "apiKey", label: "API Key", placeholder: "Paste your provider API key", type: "password", required: true, helpText: "The key is encrypted before it is saved and is never shown again." },
+      { key: "model", label: "Model ID", placeholder: "Choose a model below or enter its exact ID", required: true, suggestions: provider.models, helpText: "Model IDs are provider-specific. You can load the account's model list or enter an ID manually." },
+    ],
+    connectionSteps: [
+      `Create or copy an API key from ${provider.name} settings: ${provider.keyUrl}`,
+      "Paste the key and select or enter the model ID enabled for that account.",
+      "Click Load Models to fetch the provider's available model IDs, then Test Connection.",
+      "Save the connection. It will be used first for chat and lead generation; Scout falls back to platform models if it is unavailable.",
+    ],
+  })),
 ];
 
 export function MarketplaceView({
@@ -241,12 +376,14 @@ export function MarketplaceView({
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Integrations Marketplace</h2>
           <p className="text-xs text-muted-foreground">
-            Connect notification channels, company email inboxes, and outreach sequencing platforms.
+            Connect a model with your own API key, then plug it into Scout&apos;s assistant and lead agent.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-secondary/30 p-1 text-xs">
           {[
             { id: "all", label: "All Plugins" },
+            { id: "ai", label: "AI Models (BYOK)" },
+            { id: "enrichment", label: "Email Enrichment (BYOK)" },
             { id: "alerts", label: "Alerts" },
             { id: "inbox", label: "Company Inboxes" },
             { id: "crm", label: "CRMs & Outreach" },
@@ -268,6 +405,7 @@ export function MarketplaceView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filteredPlugins.map((plugin) => {
           const connected = connectedMap.get(plugin.provider);
+          const isActive = !!connected?.enabled;
           const LogoComponent = plugin.logo;
           const isGuideOpen = expandedGuide === plugin.provider;
 
@@ -281,10 +419,12 @@ export function MarketplaceView({
                   <div className="flex size-11 items-center justify-center rounded-xl border bg-background shadow-xs">
                     <LogoComponent className="size-6" />
                   </div>
-                  {connected ? (
+                  {isActive ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-500">
-                      <CheckCircle2 className="size-3" /> Connected
+                      <CheckCircle2 className="size-3" /> Active
                     </span>
+                  ) : connected ? (
+                    <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Saved · inactive</span>
                   ) : (
                     plugin.badge && (
                       <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -328,12 +468,12 @@ export function MarketplaceView({
                   type="button"
                   onClick={() => setActivePlugin(plugin)}
                   className={`w-full rounded-md py-2 text-xs font-medium transition-colors ${
-                    connected
+                    isActive
                       ? "border border-border bg-background hover:bg-secondary text-foreground"
                       : "bg-primary text-primary-foreground hover:bg-primary/90"
                   }`}
                 >
-                  {connected ? "Manage Connection" : "Connect Plugin"}
+                  {isActive ? "Manage Connection" : connected ? "Enable Connection" : "Connect Plugin"}
                 </button>
               </div>
             </div>
@@ -386,6 +526,8 @@ function PluginModal({
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelOptions, setModelOptions] = useState<string[]>(plugin.fields.find((f) => f.key === "model")?.suggestions ?? []);
   const [showInstructions, setShowInstructions] = useState(true);
 
   const LogoComponent = plugin.logo;
@@ -430,6 +572,24 @@ function PluginModal({
       toast.add({ type: "error", title: (err as Error).message });
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleLoadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const result = await listAiModelsAction(plugin.provider, formData.apiKey || "");
+      if (!result.success || !result.models?.length) {
+        toast.add({ type: "error", title: result.error || "Could not load models" });
+        return;
+      }
+      setModelOptions(result.models);
+      if (!result.models.includes(formData.model)) setFormData((previous) => ({ ...previous, model: result.models![0] }));
+      toast.add({ type: "success", title: `Loaded ${result.models.length} model IDs` });
+    } catch (err) {
+      toast.add({ type: "error", title: (err as Error).message });
+    } finally {
+      setLoadingModels(false);
     }
   };
 
@@ -494,13 +654,20 @@ function PluginModal({
               <label className="text-xs font-medium text-foreground">{f.label}</label>
               <input
                 type={f.type || "text"}
-                required
+                required={existing && /key|secret|token|password/i.test(f.key) ? false : f.required ?? true}
+                list={f.suggestions ? `models-${plugin.provider}` : undefined}
                 value={formData[f.key] || ""}
                 onChange={(e) => setFormData({ ...formData, [f.key]: e.target.value })}
-                placeholder={f.placeholder}
+                placeholder={existing && /key|secret|token|password/i.test(f.key) ? "Saved securely — leave blank to keep current" : f.placeholder}
                 className="w-full rounded-md border bg-background px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-primary"
               />
+              {f.suggestions && <datalist id={`models-${plugin.provider}`}>{modelOptions.map((model) => <option key={model} value={model} />)}</datalist>}
               {f.helpText && <p className="text-[11px] text-muted-foreground">{f.helpText}</p>}
+              {f.key === "model" && plugin.category === "ai" && (
+                <button type="button" onClick={handleLoadModels} disabled={loadingModels || saving} className="text-[11px] font-medium text-primary hover:underline disabled:opacity-50">
+                  {loadingModels ? "Loading available models…" : "Load available models"}
+                </button>
+              )}
             </div>
           ))}
 

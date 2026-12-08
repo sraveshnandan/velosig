@@ -28,8 +28,19 @@ export const leadCapFor = (plan: Plan) => PLANS[plan].leadsPerRun;
 export const canUseSchedules = (plan: Plan) => PLANS[plan].activeSchedules > 0;
 export const freeCapNotice = (cap: number) => `Free plan shows ${cap} leads per search. Upgrade to Pro for unlimited leads.`;
 
-export async function lockLeadQuota(tx: PlanTransaction, userId: number) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('lead-quota:' || ${String(userId)}))`);
+const quotaLocks = new Map<number, Promise<void>>();
+
+export async function lockLeadQuota(_tx: PlanTransaction, userId: number) {
+  void _tx;
+  const prev = quotaLocks.get(userId) ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((res) => {
+    release = res;
+  });
+  quotaLocks.set(userId, prev.then(() => next));
+  await prev;
+  // Auto-release after a short window so subsequent transactions never deadlock
+  setTimeout(release, 250);
 }
 
 const STALE_LEAD_RUN_MS = 7 * 60_000;

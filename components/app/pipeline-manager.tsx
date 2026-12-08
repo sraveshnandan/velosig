@@ -184,12 +184,12 @@ export function PipelineManager({
         </div>
 
         <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
-          <div className="grid size-9 place-items-center rounded-lg bg-amber-500/10 text-amber-500 shrink-0">
+          <div className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
             <BarChart3 className="size-4" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Average Response Rate</p>
-            <p className="text-lg font-bold tracking-tight text-amber-500">{summary.avgReplyRate}%</p>
+            <p className="text-lg font-bold tracking-tight text-primary">{summary.avgReplyRate}%</p>
           </div>
         </div>
       </div>
@@ -240,7 +240,7 @@ export function PipelineManager({
                     <span
                       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
                         p.mode === "autopilot"
-                          ? "bg-amber-500/10 text-amber-500"
+                          ? "bg-primary/10 text-primary"
                           : "bg-blue-500/10 text-blue-500"
                       }`}
                     >
@@ -280,7 +280,7 @@ export function PipelineManager({
                     </span>
                     <span className="text-muted-foreground/40">·</span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-foreground">
-                      <BarChart3 className="size-3 text-amber-500" />
+                      <BarChart3 className="size-3 text-primary" />
                       {metrics[p.id]?.replyRate ?? 0}% rate
                     </span>
                   </div>
@@ -523,7 +523,7 @@ function PipelineDialog({
                 onClick={() => setMode("autopilot")}
                 className={`flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors ${
                   mode === "autopilot"
-                    ? "border-amber-500 bg-amber-500/5 text-amber-500"
+                    ? "border-primary bg-primary/5 text-primary"
                     : "border-border text-muted-foreground hover:bg-secondary/40"
                 }`}
               >

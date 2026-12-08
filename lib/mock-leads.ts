@@ -128,6 +128,7 @@ export function generateMockLeads(business: MockBusiness, leadCap: number): Lead
       screenshotNote: null,
       notes: null,
       tags: [],
+      searchScope: "all" as const,
       drafts: {
         replyComment: `Hey ${first}, ${pitch} — happy to share how other ${industry} teams deal with ${pain}.`,
         directMessage: `Hi ${first}! Saw your post about ${keyword}. ${pitch}. Worth a quick look for ${company}?`,

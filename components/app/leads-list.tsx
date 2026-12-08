@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 import {
   AlertTriangle,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
+  RefreshCcw,
   Copy,
   Download,
   ExternalLink,
@@ -17,12 +19,15 @@ import {
   Monitor,
   Send,
   Sparkles,
+  X,
   XCircle,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { PlatformIcon, ScoreBadge, platformMeta } from "@/components/app/brand";
+import { SearchScopeBadge } from "@/components/app/search-scope-selector";
 import { useLeadRun } from "@/components/app/lead-run-provider";
+import { SEARCH_SCOPES, type SearchScope } from "@/lib/search-scope";
 import { updateLeadStatusAction } from "@/app/actions/leads";
 import {
   sendLeadOutreachAction,
@@ -65,10 +70,52 @@ function getDeanonTrail(l: Lead): string | null {
   return parts.length >= 2 ? parts.join(" → ") : null;
 }
 
+type DatePreset = "all" | "today" | "7d" | "30d" | "custom";
+
+function toDateInputValue(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: string }) {
   const router = useRouter();
   const { dataVersion } = useLeadRun();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<SearchScope>("all");
+
+  function applyPreset(preset: DatePreset) {
+    setDatePreset(preset);
+    if (preset === "all") {
+      setFromDate("");
+      setToDate("");
+      return;
+    }
+    if (preset === "custom") return;
+    const now = new Date();
+    const start = new Date(now);
+    if (preset === "7d") start.setDate(now.getDate() - 6);
+    else if (preset === "30d") start.setDate(now.getDate() - 29);
+    setFromDate(toDateInputValue(start));
+    setToDate(toDateInputValue(now));
+  }
+
+  const filteredLeads = useMemo(() => {
+    const fromMs = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
+    const toMs = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
+    return leads.filter((l) => {
+      if (scopeFilter !== "all" && (l.searchScope ?? "all") !== scopeFilter) return false;
+      const ts = new Date(l.createdAt).getTime();
+      if (fromMs !== null && ts < fromMs) return false;
+      if (toMs !== null && ts > toMs) return false;
+      return true;
+    });
+  }, [leads, fromDate, toDate, scopeFilter]);
+
   const open = leads.find((l) => l.id === openId) ?? null;
 
   // New leads arrive while a run is going — refresh the server-rendered list.
@@ -76,38 +123,134 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
     if (dataVersion) router.refresh();
   }, [dataVersion, router]);
 
-  function downloadExport(format: "csv" | "json") {
+  function downloadExport(formatType: "csv" | "json") {
     if (!businessId) return;
-    const url = `/api/leads/export?format=${format}&businessId=${encodeURIComponent(businessId)}`;
+    const params = new URLSearchParams({ format: formatType, businessId });
+    if (fromDate) params.set("from", fromDate);
+    if (toDate) params.set("to", toDate);
+    if (scopeFilter !== "all") params.set("scope", scopeFilter);
+    const url = `/api/leads/export?${params.toString()}`;
     const a = document.createElement("a");
     a.href = url;
-    a.download = `velosig-leads.${format}`;
+    a.download = `velosig-leads.${formatType}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
   }
 
+  const hasDateFilter = Boolean(fromDate || toDate);
+
   return (
     <>
-      {businessId && leads.length > 0 && (
-        <div className="flex justify-end gap-2 pb-3">
-          <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
-            <button
-              type="button"
-              onClick={() => downloadExport("csv")}
-              className="flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            >
-              <Download className="size-3.5" />
-              Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadExport("json")}
-              className="flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            >
-              <Download className="size-3.5" />
-              Export JSON
-            </button>
+      {leads.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Calendar className="size-3.5" />
+              Date
+            </span>
+            <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+              {(
+                [
+                  ["all", "All time"],
+                  ["today", "Today"],
+                  ["7d", "Last 7d"],
+                  ["30d", "Last 30d"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => applyPreset(key)}
+                  className={cn(
+                    "rounded px-2 py-1 text-xs font-medium transition-colors",
+                    datePreset === key
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Filter leads from date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(e) => {
+                  setDatePreset("custom");
+                  setFromDate(e.target.value);
+                }}
+                className="h-7 rounded-md border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+              <span className="text-xs text-muted-foreground">to</span>
+              <input
+                type="date"
+                aria-label="Filter leads to date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(e) => {
+                  setDatePreset("custom");
+                  setToDate(e.target.value);
+                }}
+                className="h-7 rounded-md border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+              {hasDateFilter && (
+                <button
+                  type="button"
+                  onClick={() => applyPreset("all")}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <X className="size-3" />
+                  Clear
+                </button>
+              )}
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Showing {filteredLeads.length} of {leads.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+              {SEARCH_SCOPES.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => setScopeFilter(item.value)}
+                  className={cn(
+                    "rounded px-2 py-1 text-xs font-medium transition-colors",
+                    scopeFilter === item.value
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  )}
+                >
+                  {item.shortLabel}
+                </button>
+              ))}
+            </div>
+            {businessId && (
+              <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+                <button
+                  type="button"
+                  onClick={() => downloadExport("csv")}
+                  className="flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <Download className="size-3.5" />
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadExport("json")}
+                  className="flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <Download className="size-3.5" />
+                  Export JSON
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -119,11 +262,29 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
               <th className="px-4 py-3 font-medium">Why picked</th>
               <th className="px-4 py-3 font-medium">Fit</th>
               <th className="px-4 py-3 font-medium">Status</th>
+              <th className="hidden px-4 py-3 font-medium lg:table-cell">Found</th>
               <th className="hidden px-4 py-3 font-medium xl:table-cell">Email</th>
+              <th className="px-4 py-3 font-medium xl:table-cell">Verify</th>
             </tr>
           </thead>
           <tbody>
-            {leads.map((l) => (
+            {filteredLeads.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  No leads found in this date range.{" "}
+                  {hasDateFilter && (
+                    <button
+                      type="button"
+                      onClick={() => applyPreset("all")}
+                      className="font-medium text-primary underline underline-offset-2"
+                    >
+                      Reset date filter
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ) : (
+              filteredLeads.map((l) => (
               <tr
                 key={l.id}
                 onClick={() => setOpenId(l.id)}
@@ -135,6 +296,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="max-w-48 truncate font-medium">{displayName(l)}</p>
+                        <SearchScopeBadge scope={l.searchScope} />
                         {getDeanonTrail(l) && (
                           <span
                             title={getDeanonTrail(l) ?? undefined}
@@ -161,6 +323,11 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     {statusLabel[l.status]}
                   </span>
                 </td>
+                <td className="hidden px-4 py-3 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">
+                  <time dateTime={new Date(l.createdAt).toISOString()} title={format(new Date(l.createdAt), "PPpp")}>
+                    {format(new Date(l.createdAt), "MMM d, yyyy")}
+                  </time>
+                </td>
                 <td className="hidden px-4 py-3 xl:table-cell">
                   {l.email ? (
                     <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
@@ -171,8 +338,19 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => alert(`Verifying email for ${l.personName || l.username || "Lead"}`)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                  >
+                    <RefreshCcw className="size-3" />
+                    Verify
+                  </button>
+                </td>
               </tr>
-            ))}
+              ))
+            )}
           </tbody>
         </table>
       </div>

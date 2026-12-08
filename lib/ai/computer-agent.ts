@@ -14,8 +14,9 @@ import {
 } from "@/db";
 import { dispatchLeadAlert } from "@/lib/alerts/webhook";
 import { dispatchPipelineActions } from "@/lib/pipelines/dispatcher";
-import { geminiJson } from "@/lib/ai/gemini";
+import { geminiJson, type LlmTarget } from "@/lib/ai/gemini";
 import { geminiLookJson, visionEnabled } from "@/lib/ai/vision";
+import { getUserAiTarget } from "@/lib/ai/user-providers";
 import {
   HOT_SCORE,
   MAX_COMPUTER_TURNS,
@@ -295,6 +296,7 @@ class DeepAgent {
   private pending = new Set<Promise<void>>();
   private ai = limiter(3);
   private tools = createToolContext(undefined, 6);
+  private llmTargets: LlmTarget[] = [];
   private humanBusy: Promise<"resumed" | "timeout" | "stopped"> | null = null;
 
   constructor(
@@ -324,6 +326,9 @@ class DeepAgent {
   /* ---- main loop: one browser step per turn ---- */
 
   async run() {
+    const aiTarget = await getUserAiTarget(this.userId).catch(() => null);
+    this.llmTargets = aiTarget ? [aiTarget] : [];
+    if (aiTarget) await this.report({ thinking: `Trying your ${aiTarget.provider} model (${aiTarget.model}) for deep search…` });
     await this.loadSeen();
     await this.makePlan();
 
@@ -432,7 +437,7 @@ Use each platform's own syntax:
 Order each platform's searches best first. Only posts from the last ${MAX_LEAD_AGE_DAYS} days are kept.
 Reply with ONLY JSON: {"searches":[{"platform":"x"|"linkedin"|"instagram"|"reddit"|"facebook","query":string}]}`,
         this.brief,
-        { maxTokens: 2_000, signal: AbortSignal.timeout(Math.min(30_000, Math.max(5_000, this.timeLeft() - 60_000))) }
+        { maxTokens: 2_000, signal: AbortSignal.timeout(Math.min(30_000, Math.max(5_000, this.timeLeft() - 60_000))), targets: this.llmTargets }
       );
       searches = result?.searches ?? [];
     } catch (err) {
@@ -793,6 +798,7 @@ ${this.brief}`,
       const result = await geminiJson(schema, system, user, {
         signal: AbortSignal.any([this.prospecting.signal, this.pageReadTimeout()]),
         maxTokens: 6_000,
+        targets: this.llmTargets,
       });
       if (process.env.DEBUG_DEEP) console.log("[computer-agent] gemini picks:", JSON.stringify(result).slice(0, 1500));
       return result;
@@ -1027,8 +1033,8 @@ Reply with ONLY JSON: {"blocked":"login"|"captcha"|"verification"|null,"personNa
     const signal = qualifying ? AbortSignal.any([this.prospecting.signal, timeout]) : timeout;
     try {
       return page.image || !page.text.trim()
-        ? await geminiLookJson(schema, system, text, page.image, { signal })
-        : await geminiJson(schema, system, text, { signal, maxTokens: 6_000 });
+        ? await geminiLookJson(schema, system, text, page.image, { signal, targets: this.llmTargets })
+        : await geminiJson(schema, system, text, { signal, maxTokens: 6_000, targets: this.llmTargets });
     } catch (err) {
       if (!qualifying || !this.prospecting.signal.aborted) console.warn("[computer-agent] reading page failed:", (err as Error).message);
       return null;
@@ -1251,7 +1257,7 @@ ${this.brief}`,
           whyLead: lead.reason,
           theyWrote: lead.post,
         }),
-        { maxTokens: 2_000, signal: AbortSignal.timeout(Math.max(4_000, Math.min(30_000, this.timeLeft()))) }
+        { maxTokens: 2_000, signal: AbortSignal.timeout(Math.max(4_000, Math.min(30_000, this.timeLeft()))), targets: this.llmTargets }
       ).catch(() => null);
       if (!result) return;
       const drafts: LeadDrafts = {

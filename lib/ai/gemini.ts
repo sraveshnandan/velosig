@@ -23,6 +23,10 @@ const DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/opena
 const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 const FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash"];
 
+const DEFAULT_CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1";
+const DEFAULT_CEREBRAS_MODEL = "qwen-3.8-27b";
+const DEFAULT_CEREBRAS_ASSISTANT_MODEL = "gpt-oss-120b";
+
 export type GeminiConfig = {
   apiKey: string;
   baseURL: string;
@@ -41,18 +45,156 @@ export function geminiConfig(): GeminiConfig {
   };
 }
 
+export function optionalGeminiConfig(): GeminiConfig | null {
+  try {
+    return geminiConfig();
+  } catch {
+    return null;
+  }
+}
+
+export function cerebrasConfig() {
+  const apiKey = process.env.CEREBRAS_API_KEY?.trim();
+  if (!apiKey) return null;
+  return {
+    apiKey,
+    baseURL: (process.env.CEREBRAS_BASE_URL || DEFAULT_CEREBRAS_BASE_URL).replace(/\/+$/, ""),
+    model: process.env.CEREBRAS_MODEL || DEFAULT_CEREBRAS_MODEL,
+    assistantModel: process.env.CEREBRAS_ASSISTANT_MODEL || DEFAULT_CEREBRAS_ASSISTANT_MODEL,
+    temperature: Number(process.env.GEMINI_TEMPERATURE ?? "0.2") || 0.2,
+  };
+}
+
 let client: OpenAI | null = null;
+let cerebrasClient: OpenAI | null = null;
+let geminiCooldownUntil = 0;
+let cerebrasCooldownUntil = 0;
+let geminiFailStreak = 0;
+let cerebrasFailStreak = 0;
+
+function isGeminiCoolingDown() {
+  return Date.now() < geminiCooldownUntil;
+}
+
+function isCerebrasCoolingDown() {
+  return Date.now() < cerebrasCooldownUntil;
+}
+
+/** 60 s after the first failure, doubling per consecutive failure, capped at 5 min. */
+function cooldownFor(streak: number) {
+  return Math.min(60_000 * 2 ** Math.max(0, streak - 1), 300_000);
+}
+
+function noteGeminiSuccess() {
+  geminiFailStreak = 0;
+  geminiCooldownUntil = 0;
+}
+
+function noteCerebrasSuccess() {
+  cerebrasFailStreak = 0;
+  cerebrasCooldownUntil = 0;
+}
+
+function noteGeminiFailure(err: unknown) {
+  if (isRecoverableLlmError(err)) {
+    geminiFailStreak++;
+    geminiCooldownUntil = Date.now() + cooldownFor(geminiFailStreak);
+  }
+}
+
+function noteCerebrasFailure(err: unknown) {
+  if (isRecoverableLlmError(err)) {
+    cerebrasFailStreak++;
+    cerebrasCooldownUntil = Date.now() + cooldownFor(cerebrasFailStreak);
+  }
+}
+
+function noteSuccess(provider: "gemini" | "cerebras") {
+  if (provider === "gemini") noteGeminiSuccess();
+  else noteCerebrasSuccess();
+}
 
 export function gemini() {
   if (!client) {
     const { apiKey, baseURL } = geminiConfig();
-    client = new OpenAI({ apiKey, baseURL, timeout: 120_000, maxRetries: 2 });
+    // maxRetries: 0 so 429/503 fails over to fallback models / Cerebras immediately without SDK backoff delays.
+    client = new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 0 });
   }
   return client;
 }
 
+export function cerebras() {
+  const cfg = cerebrasConfig();
+  if (!cfg) return null;
+  if (!cerebrasClient) {
+    cerebrasClient = new OpenAI({ apiKey: cfg.apiKey, baseURL: cfg.baseURL, timeout: 15_000, maxRetries: 0 });
+  }
+  return cerebrasClient;
+}
+
 export function isGemini(model: string) {
   return /^gemini/i.test(model);
+}
+
+/**
+ * True when the provider stalled instead of answering: SDK request timeout, socket/DNS stall or a
+ * gateway timeout. These are transient — retrying (or failing over) is the right move.
+ */
+export function isTimeoutError(err: unknown): boolean {
+  const e = (err ?? {}) as {
+    name?: string;
+    code?: string;
+    message?: string;
+    cause?: { code?: string; message?: string };
+  };
+  const message = `${e.message ?? String(err)} ${e.cause?.message ?? ""}`;
+  const markers = `${e.name ?? ""} ${e.code ?? ""} ${e.cause?.code ?? ""} ${message}`;
+  return /APIConnectionTimeoutError|TimeoutError|Request timed out|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|timed?\s*out|timeout/i.test(
+    markers
+  );
+}
+
+export function isRecoverableLlmError(err: unknown): boolean {
+  if (isTimeoutError(err)) return true;
+  const status = (err as { status?: number })?.status;
+  if (status === 400 || status === 401 || status === 402 || status === 403 || status === 404 || status === 429 || (typeof status === "number" && status >= 500)) return true;
+  const msg = (err as Error)?.message || String(err);
+  return /NOT_FOUND|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|no longer available|rate limit|ECONNRESET|ECONNREFUSED|fetch failed|Connection error|socket hang up|invalid[_ ]api[_ ]key|unauthorized|forbidden|permission denied/i.test(msg);
+}
+
+/**
+ * One runnable model endpoint. Platform targets use `provider` "gemini"/"cerebras" (their health is
+ * tracked with a shared cooldown); BYOK targets pass their own id plus `onSuccess`/`onFailure` hooks
+ * so a revoked user key is skipped instead of retried on every call.
+ */
+export type LlmTarget = {
+  provider: string;
+  client: OpenAI;
+  model: string;
+  temperature: number;
+  onSuccess?: () => void;
+  onFailure?: (err: unknown) => void;
+};
+
+function noteTargetSuccess(target: LlmTarget) {
+  if (target.onSuccess) target.onSuccess();
+  else noteSuccess(target.provider === "cerebras" ? "cerebras" : "gemini");
+}
+
+function noteTargetFailure(target: LlmTarget, err: unknown) {
+  if (target.onFailure) target.onFailure(err);
+  else if (target.provider === "cerebras") noteCerebrasFailure(err);
+  else noteGeminiFailure(err);
+}
+
+function dedupeTargets(targets: LlmTarget[]): LlmTarget[] {
+  const seen = new Set<string>();
+  return targets.filter((t) => {
+    const key = `${t.provider}:${t.model}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Pulls the JSON object out of a model reply (tolerates code fences / stray prose). */
@@ -73,20 +215,52 @@ export async function geminiJson<S extends z.ZodType>(
   schema: S,
   system: string,
   user: string,
-  { signal, maxTokens = 8_000 }: { signal?: AbortSignal; maxTokens?: number } = {}
+  {
+    signal,
+    maxTokens = 8_000,
+    preferFast = false,
+    targets: byokTargets = [],
+  }: { signal?: AbortSignal; maxTokens?: number; preferFast?: boolean; targets?: LlmTarget[] } = {}
 ): Promise<z.infer<S> | null> {
-  const { model: primaryModel, temperature } = geminiConfig();
-  const modelsToTry = [primaryModel, ...FALLBACK_MODELS.filter((m) => m !== primaryModel)];
+  const gCfg = optionalGeminiConfig();
+  const cCfg = cerebrasConfig();
+  const cClient = cerebras();
+
+  const geminiTargets: LlmTarget[] = gCfg
+    ? [gCfg.model, ...FALLBACK_MODELS.filter((m) => m !== gCfg.model)].map((m) => ({
+        provider: "gemini",
+        client: gemini(),
+        model: m,
+        temperature: gCfg.temperature,
+      }))
+    : [];
+  const cerebrasTargets: LlmTarget[] =
+    cCfg && cClient ? [{ provider: "cerebras", client: cClient, model: cCfg.model, temperature: cCfg.temperature }] : [];
+
+  const platformTargets =
+    (preferFast && !isCerebrasCoolingDown()) || (isGeminiCoolingDown() && cerebrasTargets.length > 0 && !isCerebrasCoolingDown())
+      ? [...cerebrasTargets, ...geminiTargets]
+      : [...geminiTargets, ...cerebrasTargets];
+  // The user's own key goes first, with the platform models as a safety net behind it.
+  const targets = dedupeTargets([...byokTargets, ...platformTargets]);
   const messages: ChatCompletionMessageParam[] = [
     { role: "system", content: system },
     { role: "user", content: user },
   ];
 
-  for (const model of modelsToTry) {
+  for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+    const target = targets[tIdx];
     try {
+      const attemptMessages = [...messages];
       for (let attempt = 0; attempt < 2; attempt++) {
-        const params: ChatCompletionCreateParamsNonStreaming = { model, messages, max_tokens: maxTokens, temperature };
-        const res = await gemini().chat.completions.create(params, { signal });
+        const params: ChatCompletionCreateParamsNonStreaming = {
+          model: target.model,
+          messages: attemptMessages,
+          max_tokens: maxTokens,
+          temperature: target.temperature,
+        };
+        const res = await target.client.chat.completions.create(params, { signal });
+        noteTargetSuccess(target);
         const message = res.choices[0]?.message;
         const content = message?.content ?? "";
 
@@ -100,23 +274,24 @@ export async function geminiJson<S extends z.ZodType>(
         }
 
         if (attempt === 0) {
-          console.warn(`[geminiJson:${model}] invalid JSON, retrying once:`, error);
-          if (message) messages.push(message as ChatCompletionMessageParam);
-          messages.push({
+          console.warn(`[llmJson:${target.provider}:${target.model}] invalid JSON, retrying once:`, error);
+          if (message) attemptMessages.push(message as ChatCompletionMessageParam);
+          attemptMessages.push({
             role: "user",
             content: `Your reply was not valid JSON for the required shape (${error}). Reply again with ONLY the corrected JSON object.`,
           });
         } else {
-          console.warn(`[geminiJson:${model}] invalid JSON twice, skipping:`, error);
+          console.warn(`[llmJson:${target.provider}:${target.model}] invalid JSON twice, skipping:`, error);
         }
       }
+      if (tIdx < targets.length - 1) continue;
       return null;
     } catch (apiErr) {
       if (signal?.aborted) throw apiErr;
+      noteTargetFailure(target, apiErr);
       const errMsg = (apiErr as Error)?.message || String(apiErr);
-      const isRecoverable = /404|503|NOT_FOUND|UNAVAILABLE|high demand|no longer available/i.test(errMsg);
-      if (isRecoverable && model !== modelsToTry[modelsToTry.length - 1]) {
-        console.warn(`[geminiJson] Model ${model} returned recoverable error (${errMsg.slice(0, 80)}…), falling back to alternative model…`);
+      if (isRecoverableLlmError(apiErr) && tIdx < targets.length - 1) {
+        console.warn(`[llmJson] ${target.provider}:${target.model} failed (${errMsg.slice(0, 80)}…), falling back…`);
         continue;
       }
       throw apiErr;
@@ -155,17 +330,96 @@ export function imagePart(image: { image: string; mime: string }): ChatCompletio
   return { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.image}` } };
 }
 
+/**
+ * Non-streaming chat completion with automatic Gemini model fallback and Cerebras failover
+ * on 503/429/UNAVAILABLE errors.
+ */
+export async function chatCompletionWithFallback(
+  params: ChatCompletionCreateParamsNonStreaming,
+  { signal, targets: byokTargets = [] }: { signal?: AbortSignal; targets?: LlmTarget[] } = {}
+) {
+  const gCfg = optionalGeminiConfig();
+  const modelsToTry = gCfg ? [params.model, ...FALLBACK_MODELS.filter((m) => m !== params.model)] : [];
+  const cCfg = cerebrasConfig();
+  const cClient = cerebras();
+
+  const gTargets: LlmTarget[] = gCfg
+    ? modelsToTry.map((m) => ({
+        provider: "gemini",
+        client: gemini(),
+        model: m,
+        temperature: params.temperature ?? gCfg.temperature,
+      }))
+    : [];
+  const cTargets: LlmTarget[] =
+    cCfg && cClient
+      ? [{ provider: "cerebras", client: cClient, model: cCfg.assistantModel, temperature: cCfg.temperature }]
+      : [];
+  const platformTargets =
+    isGeminiCoolingDown() && cTargets.length > 0 && !isCerebrasCoolingDown()
+      ? [...cTargets, ...gTargets]
+      : [...gTargets, ...cTargets];
+  const targets = dedupeTargets([...byokTargets, ...platformTargets]);
+
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    try {
+      const res = await t.client.chat.completions.create({ ...params, model: t.model, temperature: t.temperature }, { signal });
+      noteTargetSuccess(t);
+      return res;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      noteTargetFailure(t, err);
+      if (isRecoverableLlmError(err) && i < targets.length - 1) {
+        console.warn(`[llm] ${t.provider}:${t.model} unavailable (${(err as Error).message.slice(0, 80)}), failing over…`);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("All LLM providers failed");
+}
+
 /** One JSON answer about a screenshot (+ optional page text). Returns null if the reply is unusable. */
 export async function geminiLookJson<S extends z.ZodType>(
   schema: S,
   system: string,
   text: string,
   image: { image: string; mime: string } | null,
-  { signal }: { signal?: AbortSignal } = {}
+  { signal, targets: byokTargets = [] }: { signal?: AbortSignal; targets?: LlmTarget[] } = {}
 ): Promise<z.infer<S> | null> {
-  const { model: primaryModel, temperature } = geminiConfig();
-  const modelsToTry = [primaryModel, ...FALLBACK_MODELS.filter((m) => m !== primaryModel)];
+  const gCfg = optionalGeminiConfig();
+  const modelsToTry = gCfg ? [gCfg.model, ...FALLBACK_MODELS.filter((m) => m !== gCfg.model)] : [];
+  const temperature = gCfg?.temperature ?? 0.2;
   const withImage = !!image && visionEnabled();
+  const cCfg = cerebrasConfig();
+  const cClient = cerebras();
+
+  // Try the user's provider first. Vision-capable models can read screenshots directly; text-only
+  // models may reject the image, in which case Gemini's platform vision fallback still runs.
+  for (const target of byokTargets) {
+    try {
+      const res = await target.client.chat.completions.create(
+        {
+          model: target.model,
+          max_tokens: 2_000,
+          temperature: target.temperature,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: withImage ? [{ type: "text", text }, imagePart(image!)] : text },
+          ],
+        },
+        { signal }
+      );
+      noteTargetSuccess(target);
+      const parsed = schema.safeParse(extractJson(res.choices[0]?.message?.content ?? ""));
+      if (parsed.success) return parsed.data;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      noteTargetFailure(target, err);
+      console.warn(`[geminiLookJson] BYOK ${target.provider}:${target.model} failed; falling back to platform vision`, (err as Error).message);
+    }
+  }
 
   for (const model of modelsToTry) {
     const params: ChatCompletionCreateParamsNonStreaming = {
@@ -179,15 +433,33 @@ export async function geminiLookJson<S extends z.ZodType>(
     };
     try {
       const res = await gemini().chat.completions.create(params, { signal });
+      noteGeminiSuccess();
       const parsed = schema.safeParse(extractJson(res.choices[0]?.message?.content ?? ""));
       return parsed.success ? parsed.data : null;
     } catch (err) {
       if (withImage && handleVisionError(err)) return geminiLookJson(schema, system, text, null, { signal });
       const errMsg = (err as Error)?.message || String(err);
-      const isRecoverable = /404|503|NOT_FOUND|UNAVAILABLE|high demand|no longer available/i.test(errMsg);
-      if (isRecoverable && model !== modelsToTry[modelsToTry.length - 1]) {
+      if (isRecoverableLlmError(err) && model !== modelsToTry[modelsToTry.length - 1]) {
         console.warn(`[geminiLookJson] Model ${model} failed (${errMsg.slice(0, 80)}…), retrying with fallback…`);
         continue;
+      }
+      if (isRecoverableLlmError(err) && cCfg && cClient) {
+        console.warn(`[geminiLookJson] All Gemini models unavailable, failing over to Cerebras text analysis…`);
+        const res = await cClient.chat.completions.create(
+          {
+            model: cCfg.model,
+            max_tokens: 2_000,
+            temperature: cCfg.temperature,
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: text },
+            ],
+          },
+          { signal }
+        );
+        noteCerebrasSuccess();
+        const parsed = schema.safeParse(extractJson(res.choices[0]?.message?.content ?? ""));
+        return parsed.success ? parsed.data : null;
       }
       throw err;
     }

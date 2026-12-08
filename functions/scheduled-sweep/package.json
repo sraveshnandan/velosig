@@ -1,0 +1,7 @@
+{
+  "name": "scheduled-sweep",
+  "version": "1.0.0",
+  "description": "Appwrite Function that triggers Velosig recurring lead sweeps on schedule",
+  "main": "src/main.js",
+  "type": "module"
+}

@@ -18,7 +18,7 @@ export default async function MarketplacePage() {
     <PageShell>
       <PageHeader
         title="Marketplace"
-        description="Connect your notification channels, company email inboxes, and CRM sequencing platforms."
+        description="Bring your own AI model, email-enrichment keys, notification channels, inboxes, and CRM tools."
       />
       <Section>
         <div className="p-6">

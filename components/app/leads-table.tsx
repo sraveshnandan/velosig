@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const statusTone = {
   New: "text-sky-300 bg-sky-400/10",
-  Contacted: "text-amber-300 bg-amber-400/10",
+  Contacted: "text-primary bg-primary/10",
   Replied: "text-primary bg-primary/10",
 };
 

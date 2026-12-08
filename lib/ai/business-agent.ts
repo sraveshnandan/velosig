@@ -7,7 +7,7 @@ import type {
 import { businessProfileSchema, type BusinessProfile } from "@/lib/business-schema";
 import { analyzeSteps, type BusinessInput } from "@/lib/analyze-business";
 import type { CrawledPage } from "@/db/schema";
-import { callOfficialTool, gemini, geminiConfig, loadOfficialTools } from "@/lib/ai/gemini";
+import { callOfficialTool, chatCompletionWithFallback, geminiConfig, loadOfficialTools } from "@/lib/ai/gemini";
 import { fetchPage, isOnSite, type FetchedPage } from "@/lib/ai/crawler";
 
 const MAX_STEPS = 8;
@@ -208,7 +208,7 @@ export async function runBusinessAgent(
       max_tokens: 16_000,
       temperature,
     };
-    const res = await gemini().chat.completions.create(params, { signal });
+    const res = await chatCompletionWithFallback(params, { signal });
     const message = res.choices[0]?.message;
     if (!message) throw new Error("Gemini returned an empty response");
     return message;
