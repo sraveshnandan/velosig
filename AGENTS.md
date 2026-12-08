@@ -76,9 +76,12 @@ When implementing new features, refer to [PRD.md](file:///home/sarvesh/Projects/
 
 ## 4. Verification Protocol Before Submitting Code
 
+Use **`pnpm`** (never `npm`) for all package installs and scripts so local builds match Vercel's `pnpm` environment and keep `pnpm-lock.yaml` in sync. Never commit `package-lock.json`.
+
 Before considering any task complete, you must run:
-1. `npm run lint` — Must exit with 0 errors and 0 warnings.
-2. `npx tsc --noEmit` — Must exit with 0 TypeScript compilation errors.
-3. **Local Production Build Gate:** Always run `npm run build` locally and confirm it succeeds with 0 errors **before pushing any changes or creating any PR** to the main repository.
-4. **End-to-End Runtime Verification:** Verify every modified flow against live endpoints/routes (including auth/session headers, OAuth/callback flows, database queries, and API routes) and confirm no existing functionality regresses. Never ship unverified code or rely on static checks alone.
-5. Keep all existing features intact when adding new capabilities.
+1. `pnpm run check:deps` — Confirms every imported package is declared in `package.json` and no `package-lock.json` exists.
+2. `pnpm run lint` — Must exit with 0 errors and 0 warnings.
+3. `pnpm run typecheck` (`npx tsc --noEmit`) — Must exit with 0 TypeScript compilation errors.
+4. **Local Production Build Gate:** Always run `pnpm run build` locally and confirm it succeeds with 0 errors **before pushing any changes or creating any PR** to the main repository. (Or run `pnpm run verify` to execute all 4 checks in sequence.)
+5. **End-to-End Runtime Verification:** Verify every modified flow against live endpoints/routes (including auth/session headers, OAuth/callback flows, database queries, and API routes) and confirm no existing functionality regresses. Never ship unverified code or rely on static checks alone.
+6. Keep all existing features intact when adding new capabilities.
