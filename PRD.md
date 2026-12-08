@@ -3,7 +3,7 @@
 **Version:** 2.0  
 **Status:** In Progress / Active Roadmap  
 **Target Stack:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Drizzle ORM + PostgreSQL, Google Gemini AI, CloudHike (Auth, Jobs, Cloud Computer)
-
+Just for demonstation 
 ---
 
 ## 1. Executive Summary & Vision
