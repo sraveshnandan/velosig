@@ -81,6 +81,31 @@ export type UiBlock =
         total: number;
         drafts?: number;
       };
+    }
+  | {
+      type: "action_links";
+      props: {
+        title?: string;
+        description?: string;
+        links: { label: string; href: string; description?: string }[];
+      };
+    }
+  | {
+      type: "lead_run_launcher";
+      props: {
+        businessId: string;
+        businessName: string;
+        defaultMode?: "quick" | "deep";
+      };
+    }
+  | {
+      type: "export_leads";
+      props: {
+        businessId: string;
+        businessName: string;
+        total: number;
+        leads: AssistantLeadRow[];
+      };
     };
 
 export const leadRowSchema: z.ZodType<AssistantLeadRow> = z.object({

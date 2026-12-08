@@ -1,7 +1,8 @@
 import { getDbUser } from "@/lib/businesses";
 import { db, leads, businesses } from "@/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { parseSearchScope } from "@/lib/search-scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,10 +29,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format") === "json" ? "json" : "csv";
   const businessId = url.searchParams.get("businessId");
+  const fromParam = url.searchParams.get("from");
+  const toParam = url.searchParams.get("to");
+  const scopeParam = parseSearchScope(url.searchParams.get("scope"));
 
   if (!businessId) {
     return Response.json({ error: "businessId query parameter is required." }, { status: 400 });
   }
+
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const fromDate = fromParam && dateRe.test(fromParam) ? new Date(`${fromParam}T00:00:00.000Z`) : null;
+  const toDate = toParam && dateRe.test(toParam) ? new Date(`${toParam}T23:59:59.999Z`) : null;
 
   // Verify ownership
   const business = await db.query.businesses.findFirst({
@@ -42,7 +50,12 @@ export async function GET(request: Request) {
   }
 
   const rows = await db.query.leads.findMany({
-    where: eq(leads.businessId, businessId),
+    where: and(
+      eq(leads.businessId, businessId),
+      scopeParam !== "all" ? eq(leads.searchScope, scopeParam) : undefined,
+      fromDate ? gte(leads.createdAt, fromDate) : undefined,
+      toDate ? lte(leads.createdAt, toDate) : undefined
+    ),
     orderBy: (l, { desc }) => [desc(l.score)],
   });
 

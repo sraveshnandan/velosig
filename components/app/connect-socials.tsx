@@ -164,7 +164,7 @@ export function ConnectSocials({
                 <PlatformIcon platform={platform} size="lg" />
                 <div className="min-w-0">
                   <p className="font-medium">{label}</p>
-                  <p className={cn("truncate text-xs", c.status === "expired" ? "text-amber-300" : "text-muted-foreground")}>
+                  <p className={cn("truncate text-xs", c.status === "expired" ? "text-primary" : "text-muted-foreground")}>
                     {c.status === "connected"
                       ? c.accountHandle || "Signed in"
                       : c.status === "connecting"
@@ -209,9 +209,9 @@ export function ConnectSocials({
       <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
           <span className="flex gap-1.5" aria-hidden>
-            <span className="size-2.5 rounded-full bg-red-400/70" />
-            <span className="size-2.5 rounded-full bg-amber-400/70" />
-            <span className="size-2.5 rounded-full bg-emerald-400/70" />
+            <span className="size-2.5 rounded-full bg-primary/70" />
+            <span className="size-2.5 rounded-full bg-primary/70" />
+            <span className="size-2.5 rounded-full bg-primary/70" />
           </span>
           <span className="ml-2 flex items-center gap-1.5 text-xs text-muted-foreground">
             <Monitor className="size-3.5" /> Cloud computer ·{" "}

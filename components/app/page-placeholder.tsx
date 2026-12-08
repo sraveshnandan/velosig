@@ -13,8 +13,8 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        <h1 className="text-2xl font-medium tracking-[-0.04em] sm:text-[2rem]">{title}</h1>
+        {description && <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {children && <div className="flex gap-2">{children}</div>}
     </div>
@@ -32,8 +32,8 @@ export function Section({
   children?: React.ReactNode;
 }) {
   return (
-    <section className={cn("rounded-xl border bg-card", className)}>
-      {title && <h2 className="border-b px-4 py-3 text-sm font-medium">{title}</h2>}
+    <section className={cn("app-panel", className)}>
+      {title && <h2 className="border-b border-border/60 px-5 py-4 text-sm font-medium tracking-[-0.01em] text-foreground/90">{title}</h2>}
       {children}
     </section>
   );
@@ -49,5 +49,5 @@ export function EmptyState({ message, className }: { message: string; className?
 }
 
 export function PageShell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-6xl space-y-6 p-6 lg:p-8">{children}</div>;
+  return <div className="app-page">{children}</div>;
 }

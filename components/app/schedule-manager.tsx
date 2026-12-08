@@ -6,6 +6,8 @@ import { Plus } from "lucide-react";
 import { scheduleAction } from "@/app/actions/schedules";
 import { useLeadRun } from "@/components/app/lead-run-provider";
 import { EmptyState, PageHeader, Section } from "@/components/app/page-placeholder";
+import { SearchScopeBadge, SearchScopeSelector } from "@/components/app/search-scope-selector";
+import { parseSearchScope, type SearchScope } from "@/lib/search-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -95,7 +97,7 @@ export function ScheduleManager({
           <Plus /> New schedule
         </Button>
       </PageHeader>
-      {localOnly && <p className="text-sm text-muted-foreground">Use Run now to test locally. Automatic searches require CloudHike Jobs and a public app URL.</p>}
+      {localOnly && <p className="text-sm text-muted-foreground">Use Run now to test locally. Automatic searches require Appwrite Functions and a public app URL.</p>}
       {activeCount >= activeLimit && <p className="text-sm text-muted-foreground">Pause a schedule to make room for another.</p>}
       {error && !editor && !deleting && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
@@ -110,6 +112,7 @@ export function ScheduleManager({
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-medium">{schedule.businessName}</h2>
                     <Badge variant="outline">{schedule.mode === "deep" ? "Deep search" : "Quick search"}</Badge>
+                    <SearchScopeBadge scope={schedule.searchScope} />
                   </div>
                   <p className="text-sm">{frequencyLabel(schedule)}</p>
                   <p className="text-sm text-muted-foreground">
@@ -185,13 +188,14 @@ function ScheduleEditor({
   onSubmit: (value: ScheduleInput) => void;
 }) {
   const [frequency, setFrequency] = useState<ScheduleListItem["frequency"]>(schedule?.frequency ?? "daily");
+  const [searchScope, setSearchScope] = useState<SearchScope>(parseSearchScope(schedule?.searchScope));
   const [validationError, setValidationError] = useState<string | null>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const result = scheduleSchema.safeParse({
-      businessId: form.get("businessId"), mode: form.get("mode"), frequency,
+      businessId: form.get("businessId"), mode: form.get("mode"), searchScope, frequency,
       timeOfDay: form.get("timeOfDay"), timezone: form.get("timezone"),
       dayOfWeek: frequency === "weekly" ? Number(form.get("dayOfWeek")) : null,
     });
@@ -223,6 +227,10 @@ function ScheduleEditor({
                 <option value="deep">Deep search</option>
               </select>
             </label>
+            <div className="space-y-1 text-sm sm:col-span-2">
+              <span className="block">Target audience</span>
+              <SearchScopeSelector value={searchScope} onChange={setSearchScope} compact />
+            </div>
             <label className="space-y-1 text-sm">Frequency
               <select className={selectClass} value={frequency} onChange={(event) => {
                 const value = scheduleFrequencies.find((item) => item === event.target.value);

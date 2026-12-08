@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { and, asc, eq } from "drizzle-orm";
 import { assistantMessages, conversations, db } from "@/db";
-import { getDbUser } from "@/lib/businesses";
+import { ACTIVE_BUSINESS_COOKIE, getDbUser } from "@/lib/businesses";
 import { runAssistantTurn } from "@/lib/ai/assistant/agent";
+import { sanitizeOutputText } from "@/lib/ai/guardrails";
 import type { UiBlock } from "@/lib/ai/assistant/types";
 
 export const runtime = "nodejs";
@@ -19,12 +21,16 @@ function sse(obj: unknown): Uint8Array {
  * The conversation and both messages are persisted; blocks are validated server-side before storing.
  */
 export async function POST(request: Request) {
-  const user = await getDbUser();
+  const [user, cookieStore, body] = await Promise.all([
+    getDbUser(),
+    cookies(),
+    request.json().catch(() => null) as Promise<{ conversationId?: string; message?: string } | null>,
+  ]);
   if (!user) return Response.json({ error: "Please sign in again." }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { conversationId?: string; message?: string } | null;
   const message = body?.message?.trim();
   if (!message) return Response.json({ error: "Message is required." }, { status: 400 });
+  const activeBusinessId = cookieStore.get(ACTIVE_BUSINESS_COOKIE)?.value ?? null;
 
   // Resolve the conversation (create on first message), scoped to the user.
   let conversationId = body?.conversationId;
@@ -44,31 +50,43 @@ export async function POST(request: Request) {
     conversationId = created.id;
   }
 
-  const prior = await db
-    .select({ role: assistantMessages.role, content: assistantMessages.content })
-    .from(assistantMessages)
-    .where(eq(assistantMessages.conversationId, conversationId))
-    .orderBy(asc(assistantMessages.createdAt))
-    .limit(HISTORY_LIMIT);
-  const history = prior
-    .filter((m) => m.role === "user" || m.role === "assistant")
-    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
-
-  await db.insert(assistantMessages).values({ conversationId, role: "user", content: message });
-  await db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId));
-
   const convId = conversationId;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(sse(obj));
+      // Emit immediately so the UI shows live thinking state within ~50-150ms.
       send({ type: "conversation", id: convId });
+      send({ type: "thinking_start" });
 
       const blocks: UiBlock[] = [];
       try {
+        const [prior] = await Promise.all([
+          db
+            .select({ role: assistantMessages.role, content: assistantMessages.content })
+            .from(assistantMessages)
+            .where(eq(assistantMessages.conversationId, convId))
+            .orderBy(asc(assistantMessages.createdAt))
+            .limit(HISTORY_LIMIT),
+          db.insert(assistantMessages).values({ conversationId: convId, role: "user", content: message }),
+          db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, convId)),
+        ]);
+
+        const history = prior
+          .filter(
+            (m) =>
+              (m.role === "user" || m.role === "assistant") &&
+              !m.content.startsWith("Sorry — something went wrong") &&
+              !m.content.startsWith("Error:")
+          )
+          .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+
         const result = await runAssistantTurn({
           userId: user.id,
+          activeBusinessId,
           history,
           message,
+          onThinking: (delta) => send({ type: "thinking_delta", text: delta }),
+          onToolStep: (step) => send({ type: "tool_step", step }),
           onBlock: (block) => {
             blocks.push(block);
             send({ type: "block", block });
@@ -86,7 +104,7 @@ export async function POST(request: Request) {
           .insert(assistantMessages)
           .values({ conversationId: convId, role: "assistant", content: text, blocks })
           .catch(() => {});
-        send({ type: "error", error: (err as Error).message || text });
+        send({ type: "error", error: sanitizeOutputText((err as Error).message || text) });
         send({ type: "done" });
       } finally {
         controller.close();

@@ -77,7 +77,7 @@ export function ScoreBadge({ score }: { score: number }) {
     score >= 80
       ? "bg-primary/15 text-primary ring-primary/30"
       : score >= 60
-        ? "bg-amber-400/10 text-amber-300 ring-amber-400/25"
+        ? "bg-primary/10 text-primary ring-primary/30"
         : "bg-sky-400/10 text-sky-300 ring-sky-400/25";
   const label = score >= 80 ? "Hot" : score >= 60 ? "Warm" : "Cool";
   return (

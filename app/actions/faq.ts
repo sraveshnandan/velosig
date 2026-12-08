@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { geminiJson } from "@/lib/ai/gemini";
+import { evaluateInputGuardrail, sanitizeOutputText } from "@/lib/ai/guardrails";
 
 const FaqResponseSchema = z.object({
   answer: z
@@ -57,10 +58,22 @@ export async function askFaqQuestionAction(question: string): Promise<{
   }
 
   try {
+    const guard = await evaluateInputGuardrail(trimmed);
+    if (!guard.allowed) {
+      return {
+        success: true,
+        answer:
+          guard.redirectMessage ||
+          "I can only answer questions about Velosig's features, pricing, safety, and B2B intent discovery.",
+        topic: "Scope Guardrail",
+      };
+    }
+
     const result = await geminiJson(
       FaqResponseSchema,
       VELOSIG_KNOWLEDGE_BASE,
-      `User question: "${trimmed}"`
+      `User question: "${trimmed}"`,
+      { maxTokens: 600, preferFast: true }
     );
 
     if (!result?.answer) {
@@ -74,7 +87,7 @@ export async function askFaqQuestionAction(question: string): Promise<{
 
     return {
       success: true,
-      answer: result.answer,
+      answer: sanitizeOutputText(result.answer),
       topic: result.topic || "Platform FAQ",
     };
   } catch (err) {

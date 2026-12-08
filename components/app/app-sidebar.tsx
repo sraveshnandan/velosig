@@ -12,12 +12,10 @@ import {
   GitBranch,
   Layers,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   Menu,
   Plug,
   Radar,
-  Send,
   Sparkles,
   Users,
   X,
@@ -31,8 +29,6 @@ import { BusinessSwitcher, type SwitcherBusiness } from "@/components/app/busine
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/assistant", label: "Assistant", icon: Sparkles },
-  { href: "/tasks", label: "Tasks", icon: ListChecks },
-  { href: "/outreach", label: "Outreach", icon: Send },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/pipelines", label: "Pipelines", icon: GitBranch },
   { href: "/marketplace", label: "Marketplace", icon: Layers },
@@ -83,7 +79,7 @@ export function AppSidebar({
   return (
     <>
       {/* Mobile Top Header (Screens < 768px) */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b bg-background/95 px-4 py-3 backdrop-blur md:hidden">
+      <header       className="sticky top-0 z-40 flex items-center justify-between border-b border-border/80 bg-background/90 px-4 py-3 backdrop-blur-xl md:hidden">
         <Link href="/dashboard" className="flex items-center gap-2">
           <div className="relative grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Radar className="size-4" />
@@ -169,7 +165,7 @@ export function AppSidebar({
       {/* Desktop Sticky Collapsible Sidebar (Screens >= 768px) */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-sidebar p-3 transition-all duration-200 ease-in-out md:flex",
+          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border/80 bg-sidebar p-3 transition-all duration-200 ease-in-out md:flex",
           collapsed ? "w-16 items-center" : "w-56"
         )}
       >

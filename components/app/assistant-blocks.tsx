@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, ExternalLink, Loader2, Send } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, CheckCircle2, Download, ExternalLink, FileJson, FileSpreadsheet, Loader2, Play, Radar, Send, Sparkles } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { executeAssistantAction } from "@/app/actions/assistant";
+import { updateLeadStatusAction } from "@/app/actions/leads";
 import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
 
 const STATUS_TONE: Record<string, string> = {
   new: "bg-primary/10 text-primary",
-  contacted: "bg-amber-500/10 text-amber-600",
+  contacted: "bg-primary/10 text-primary",
   replied: "bg-emerald-500/10 text-emerald-600",
   ignored: "bg-muted text-muted-foreground",
 };
@@ -23,30 +25,56 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[] }) {
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
   if (!leads.length) return <p className="text-xs text-muted-foreground">No leads matched.</p>;
+
+  async function cycleStatus(lead: AssistantLeadRow) {
+    const order = ["new", "contacted", "replied", "ignored"] as const;
+    const current = statuses[lead.id] ?? lead.status;
+    const next = order[(order.indexOf(current as (typeof order)[number]) + 1) % order.length];
+    setStatuses((prev) => ({ ...prev, [lead.id]: next }));
+    const res = await updateLeadStatusAction(lead.id, next);
+    if (res?.error) {
+      setStatuses((prev) => ({ ...prev, [lead.id]: current }));
+      toast.add({ title: "Could not update status", description: res.error, type: "error" });
+    } else {
+      toast.add({ title: `Marked as ${next}`, description: lead.name, type: "success" });
+    }
+  }
+
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
-      {title && <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">{title}</div>}
-      <div className="divide-y">
-        {leads.map((l) => (
-          <div key={l.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate font-medium text-foreground">{l.name}</span>
-                <StatusPill status={l.status} />
+    <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+      {title && <div className="border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">{title}</div>}
+      <div className="divide-y divide-border/60">
+        {leads.map((l) => {
+          const st = statuses[l.id] ?? l.status;
+          return (
+            <div key={l.id} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium text-foreground">{l.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => void cycleStatus(l)}
+                    title="Click to cycle lead status"
+                    className="cursor-pointer transition-opacity hover:opacity-80"
+                  >
+                    <StatusPill status={st} />
+                  </button>
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {l.company ? `${l.company} · ` : ""}
+                  {l.businessName} · {l.platform}
+                  {l.email ? ` · ${l.email}` : ""}
+                </div>
               </div>
-              <div className="truncate text-[11px] text-muted-foreground">
-                {l.company ? `${l.company} · ` : ""}
-                {l.businessName} · {l.platform}
-                {l.email ? ` · ${l.email}` : ""}
-              </div>
+              <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
+              <a href={l.postUrl} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+                <ExternalLink className="size-3.5" />
+              </a>
             </div>
-            <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
-            <a href={l.postUrl} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
-              <ExternalLink className="size-3.5" />
-            </a>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -346,7 +374,7 @@ function ImageBlock({ dataUrl, alt }: { dataUrl: string; alt?: string }) {
 const TASK_TONE: Record<string, string> = {
   queued: "bg-muted text-muted-foreground",
   running: "bg-primary/10 text-primary",
-  waiting_human: "bg-amber-500/10 text-amber-600",
+  waiting_human: "bg-primary/10 text-primary",
   succeeded: "bg-emerald-500/10 text-emerald-600",
   failed: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
@@ -366,9 +394,7 @@ function TaskCard(props: Extract<UiBlock, { type: "task" }>["props"]) {
       </div>
       <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
         <span>{mode === "autopilot" ? "Autopilot" : "Needs approval"}</span>
-        <a href="/tasks" className="hover:text-foreground hover:underline">
-          View task →
-        </a>
+        <span className="font-mono">Task {id.slice(0, 8)}</span>
       </div>
       {result && <p className="mt-2 whitespace-pre-wrap text-[11px] text-muted-foreground">{result}</p>}
       {error && <p className="mt-2 text-[11px] text-destructive">{error}</p>}
@@ -378,7 +404,7 @@ function TaskCard(props: Extract<UiBlock, { type: "task" }>["props"]) {
 }
 
 const OUTREACH_TONE: Record<string, string> = {
-  draft: "bg-amber-500/10 text-amber-600",
+  draft: "bg-primary/10 text-primary",
   queued: "bg-primary/10 text-primary",
   sending: "bg-primary/10 text-primary",
   sent: "bg-emerald-500/10 text-emerald-600",
@@ -394,9 +420,6 @@ function OutreachBlock({ items, total }: { items: { id: string; name: string; ha
         <span className="text-[11px] font-medium text-muted-foreground">
           X DM drafts · {total}
         </span>
-        <a href="/outreach" className="text-[11px] font-medium text-primary hover:underline">
-          Review &amp; approve →
-        </a>
       </div>
       <div className="divide-y">
         {items.map((it) => (
@@ -410,6 +433,185 @@ function OutreachBlock({ items, total }: { items: { id: string; name: string; ha
           </div>
         ))}
         {!items.length && <div className="px-3 py-2 text-[11px] text-muted-foreground">No drafts yet.</div>}
+      </div>
+    </div>
+  );
+}
+
+function ActionLinksBlock({
+  title,
+  description,
+  links,
+}: {
+  title?: string;
+  description?: string;
+  links: { label: string; href: string; description?: string }[];
+}) {
+  return (
+    <div className="rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+      {title && <div className="font-semibold text-foreground">{title}</div>}
+      {description && <p className="mt-0.5 text-[11px] text-muted-foreground">{description}</p>}
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {links.map((l) => (
+          <Link key={l.href + l.label} href={l.href}>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 rounded-full text-xs">
+              {l.label}
+              <ArrowUpRight className="size-3.5 text-primary" />
+            </Button>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeadRunLauncherBlock({
+  businessId,
+  businessName,
+  defaultMode = "quick",
+}: {
+  businessId: string;
+  businessName: string;
+  defaultMode?: "quick" | "deep";
+}) {
+  const [mode, setMode] = useState<"quick" | "deep">(defaultMode);
+  const [busy, setBusy] = useState(false);
+  const [runId, setRunId] = useState<string | null>(null);
+
+  async function launch() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/leads/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ businessId, mode }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (!res.ok || !data.id) {
+        toast.add({ title: "Could not start search", description: data.error || "Please try again.", type: "error" });
+      } else {
+        setRunId(data.id);
+        toast.add({
+          title: `${mode === "deep" ? "Deep" : "Quick"} search started`,
+          description: `Scanning for ${businessName} leads…`,
+          type: "success",
+        });
+      }
+    } catch {
+      toast.add({ title: "Could not start search", type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-primary/25 bg-card p-3.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-primary/15 text-primary">
+            <Radar className="size-4" />
+          </span>
+          <div>
+            <div className="font-semibold text-foreground">Lead Generator · {businessName}</div>
+            <div className="text-[11px] text-muted-foreground">Choose scan mode and launch immediately</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={mode === "quick" ? "default" : "outline"}
+          className="h-7 rounded-full text-xs"
+          onClick={() => setMode("quick")}
+        >
+          <Sparkles className="size-3" /> Quick Search
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={mode === "deep" ? "default" : "outline"}
+          className="h-7 rounded-full text-xs"
+          onClick={() => setMode("deep")}
+        >
+          <Radar className="size-3" /> Deep Search
+        </Button>
+
+        {!runId ? (
+          <Button type="button" size="sm" disabled={busy} onClick={() => void launch()} className="ml-auto h-7 rounded-full text-xs">
+            {busy ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+            {busy ? "Starting…" : "Start Scan"}
+          </Button>
+        ) : (
+          <Link href={`/leads/runs/${runId}`} className="ml-auto">
+            <Button size="sm" variant="outline" className="h-7 gap-1 rounded-full text-xs text-primary">
+              View live run <ArrowUpRight className="size-3" />
+            </Button>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ExportLeadsBlock({
+  businessName,
+  total,
+  leads,
+}: {
+  businessId: string;
+  businessName: string;
+  total: number;
+  leads: AssistantLeadRow[];
+}) {
+  function download(format: "csv" | "json") {
+    const slug = businessName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "velosig";
+    if (format === "json") {
+      const blob = new Blob([JSON.stringify(leads, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}-leads.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL"];
+      const esc = (v: unknown) => {
+        const s = String(v ?? "");
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const rows = leads.map((l) =>
+        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, l.postUrl].map(esc).join(",")
+      );
+      const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}-leads.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    toast.add({ title: `Exported ${leads.length} leads (${format.toUpperCase()})`, type: "success" });
+  }
+
+  return (
+    <div className="rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="font-semibold text-foreground">Export Leads · {businessName}</div>
+          <div className="text-[11px] text-muted-foreground">{total} lead{total === 1 ? "" : "s"} ready to download</div>
+        </div>
+        <Download className="size-4 text-primary" />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 rounded-full text-xs" onClick={() => download("csv")}>
+          <FileSpreadsheet className="size-3.5 text-primary" /> Download CSV
+        </Button>
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 rounded-full text-xs" onClick={() => download("json")}>
+          <FileJson className="size-3.5 text-muted-foreground" /> Download JSON
+        </Button>
       </div>
     </div>
   );
@@ -452,6 +654,12 @@ export function AssistantBlock({ block }: { block: UiBlock }) {
       return <TaskCard {...block.props} />;
     case "outreach":
       return <OutreachBlock items={block.props.items} total={block.props.total} />;
+    case "action_links":
+      return <ActionLinksBlock {...block.props} />;
+    case "lead_run_launcher":
+      return <LeadRunLauncherBlock {...block.props} />;
+    case "export_leads":
+      return <ExportLeadsBlock {...block.props} />;
     default:
       return null;
   }

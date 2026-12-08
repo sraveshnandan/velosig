@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SEARCH_SCOPE_VALUES } from "@/lib/search-scope";
 
 export const scheduleFrequencies = ["daily", "weekdays", "weekly"] as const;
 export const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -16,6 +17,7 @@ const timezone = z.string().trim().min(1).max(100).refine((value) => {
 export const scheduleSchema = z.object({
   businessId: z.uuid("Select a business."),
   mode: z.enum(["quick", "deep"]),
+  searchScope: z.enum(SEARCH_SCOPE_VALUES).default("all"),
   frequency: z.enum(scheduleFrequencies),
   timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid time."),
   dayOfWeek: z.number().int().min(0).max(6).nullable(),

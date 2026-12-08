@@ -2,15 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Radar, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronDown, Download, FileJson, FileSpreadsheet, Radar, Sparkles } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { PageHeader, PageShell, Section } from "@/components/app/page-placeholder";
 import { PlatformIcon, ScoreBadge, platformMeta } from "@/components/app/brand";
 import { GenerateLeadsMenu } from "@/components/app/generate-leads-menu";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
 import type { DashboardData } from "@/lib/leads";
+import { exportCsv, exportJson } from "@/lib/export-utils";
 
 const chartConfig = { leads: { label: "Leads", color: "var(--primary)" } } satisfies ChartConfig;
 
@@ -36,10 +44,33 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
     <PageShell>
       <PageHeader title="Dashboard" description={`Overview of what your agent has found for ${business.name}.`}>
         {hasLeads && (
-          <GenerateLeadsMenu onStart={startRun} disabled={busy}>
-            {busy ? <Spinner /> : <Sparkles />}
-            {starting ? "Starting agent…" : active ? "Agent running…" : "Generate more leads"}
-          </GenerateLeadsMenu>
+          <div className="flex flex-wrap items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-lg">
+                    <Download className="size-3.5" />
+                    Export
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => exportCsv(data)}>
+                  <FileSpreadsheet className="size-4 text-primary" />
+                  Download CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportJson(data)}>
+                  <FileJson className="size-4 text-muted-foreground" />
+                  Download JSON
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <GenerateLeadsMenu onStart={startRun} disabled={busy}>
+              {busy ? <Spinner /> : <Sparkles />}
+              {starting ? "Starting agent…" : active ? "Agent running…" : "Generate more leads"}
+            </GenerateLeadsMenu>
+          </div>
         )}
       </PageHeader>
 
@@ -90,6 +121,33 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
               </ul>
             </Section>
           </div>
+
+          <Section title="Pipeline Analytics">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="rounded-xl border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Outreached</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.outreached ?? 0}</p>
+                <p className="text-xs text-muted-foreground/50">of leads contacted</p>
+              </div>
+              <div className="rounded-xl border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Replies</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.replies ?? 0}</p>
+                <p className="text-xs text-muted-foreground/50">received</p>
+              </div>
+              <div className="rounded-xl border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Response Rate</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums">
+                  {data.pipeline?.responseRate ?? 0}%
+                </p>
+                <p className="text-xs text-muted-foreground/50">average</p>
+              </div>
+              <div className="rounded-xl border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Step 2 Drip</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.step2Sent ?? 0}</p>
+                <p className="text-xs text-muted-foreground/50">follow-ups sent</p>
+              </div>
+            </div>
+          </Section>
 
           <section className="rounded-xl border bg-card">
             <div className="flex items-center justify-between border-b px-4 py-3">

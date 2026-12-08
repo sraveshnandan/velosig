@@ -14,9 +14,8 @@ import {
   updateOutreachAction,
   type OutreachDto,
 } from "@/app/actions/x-outreach";
-
 const TONE: Record<string, string> = {
-  draft: "bg-amber-500/10 text-amber-600",
+  draft: "bg-primary/10 text-primary",
   queued: "bg-primary/10 text-primary",
   sending: "bg-primary/10 text-primary",
   sent: "bg-emerald-500/10 text-emerald-600",
@@ -149,6 +148,9 @@ export function OutreachView({ initialItems }: { initialItems: OutreachDto[] }) 
   const pending = items.filter((i) => i.status === "queued" || i.status === "sending");
   const drafts = items.filter((i) => i.status === "draft");
   const active = items.some((i) => i.status === "queued" || i.status === "sending");
+
+
+// Sent count is tracked server-side; the UI reflects the approved queue state.
 
   async function refresh() {
     const r = await listOutreachAction();

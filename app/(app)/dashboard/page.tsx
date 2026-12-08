@@ -7,8 +7,6 @@ import { getDashboardData } from "@/lib/leads";
 
 export const dynamic = "force-dynamic";
 
-const stats = ["Leads found", "Hot leads", "Emails found", "Contacted"];
-
 export default async function DashboardPage() {
   const dbUser = await getDbUser();
   const { businesses, activeId } = dbUser ? await getBusinessSwitcherData(dbUser.id) : { businesses: [], activeId: null };
@@ -27,10 +25,10 @@ export default async function DashboardPage() {
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map((label) => (
-          <div key={label} className="rounded-xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-2 text-2xl font-semibold text-muted-foreground">—</p>
+        {["Leads found", "Hot leads", "Emails found", "Contacted"].map((label) => (
+          <div key={label} className="app-panel p-5">
+            <div className="text-xs font-medium text-muted-foreground">{label}</div>
+            <div className="mt-2 text-2xl font-semibold tracking-tight text-foreground/40">0</div>
           </div>
         ))}
       </div>

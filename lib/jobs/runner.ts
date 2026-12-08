@@ -1,30 +1,65 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
+import { Client, Functions } from "node-appwrite";
 import { and, eq } from "drizzle-orm";
 import { db, leadRuns } from "@/db";
 import { runLeadAgent } from "@/lib/ai/lead-agent";
 
 /**
  * Background runner for lead generation.
- *  - Production with CloudHike Jobs configured → CloudHike calls /api/jobs/lead-agent (up to 5 min).
- *  - Otherwise (local dev, or CloudHike unavailable) → runs in-process with `after()`.
+ *  - Production with Appwrite Functions configured → Appwrite executes job_dispatcher (up to 15 min)
+ *    which calls /api/jobs/lead-agent.
+ *  - Otherwise (local dev, or Appwrite unavailable) → runs in-process with `after()`.
  */
 
-export function cloudhikeConfig() {
-  const { JOBS_API_URL, JOBS_API_KEY, APP_URL } = process.env;
-  if (!JOBS_API_URL || !JOBS_API_KEY || !APP_URL) return null;
+export function appwriteJobsConfig() {
+  const endpoint = process.env.APPWRITE_ENDPOINT || process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
+  const projectId = process.env.APPWRITE_PROJECT_ID || process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
+  const apiKey = process.env.APPWRITE_API_KEY;
+  const secret = process.env.APPWRITE_JOB_SECRET;
+  const appUrl = process.env.APP_URL;
+  const functionId = process.env.APPWRITE_JOB_DISPATCHER_FUNCTION_ID || "job_dispatcher";
+
+  if (!endpoint || !projectId || !apiKey || !secret || !appUrl) return null;
   try {
-    const { protocol, hostname: host } = new URL(APP_URL);
+    const { protocol, hostname: host } = new URL(appUrl);
     if ((protocol !== "http:" && protocol !== "https:") || !host) return null;
     if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "0.0.0.0") return null;
   } catch {
     return null;
   }
-  return { apiUrl: JOBS_API_URL.replace(/\/+$/, ""), apiKey: JOBS_API_KEY, appUrl: APP_URL.replace(/\/+$/, "") };
+  return {
+    endpoint: endpoint.replace(/\/+$/, ""),
+    projectId,
+    apiKey,
+    secret,
+    functionId,
+    appUrl: appUrl.replace(/\/+$/, ""),
+  };
 }
 
-export async function startLeadRun(runId: string): Promise<"local" | "cloudhike"> {
+export async function dispatchAppwriteJob(path: string, body: unknown, webhookPath?: string): Promise<string> {
+  const cfg = appwriteJobsConfig();
+  if (!cfg) throw new Error("Appwrite Jobs not configured");
+
+  const client = new Client()
+    .setEndpoint(cfg.endpoint)
+    .setProject(cfg.projectId)
+    .setKey(cfg.apiKey);
+
+  const functions = new Functions(client);
+  const execution = await functions.createExecution({
+    functionId: cfg.functionId,
+    body: JSON.stringify({ path, body, ...(webhookPath ? { webhookPath } : {}) }),
+    async: true,
+  });
+
+  if (!execution.$id) throw new Error("Appwrite did not return an execution id");
+  return execution.$id;
+}
+
+export async function startLeadRun(runId: string): Promise<"local" | "appwrite"> {
   try {
     return await dispatchLeadRun(runId);
   } catch (error) {
@@ -36,33 +71,16 @@ export async function startLeadRun(runId: string): Promise<"local" | "cloudhike"
   }
 }
 
-async function dispatchLeadRun(runId: string): Promise<"local" | "cloudhike"> {
-  const cloud = process.env.NODE_ENV === "production" ? cloudhikeConfig() : null;
+async function dispatchLeadRun(runId: string): Promise<"local" | "appwrite"> {
+  const cfg = process.env.NODE_ENV === "production" ? appwriteJobsConfig() : null;
 
-  if (cloud) {
+  if (cfg) {
     try {
-      const res = await fetch(`${cloud.apiUrl}/runs`, {
-        method: "POST",
-        cache: "no-store",
-        signal: AbortSignal.timeout(15_000),
-        headers: { "content-type": "application/json", "x-api-key": cloud.apiKey },
-        body: JSON.stringify({
-          url: `${cloud.appUrl}/api/jobs/lead-agent`,
-          method: "POST",
-          body: { runId },
-          timeoutSeconds: 300,
-          // The agent is not safe to run twice in parallel; the endpoint is also idempotent.
-          retries: 0,
-          callbackUrl: `${cloud.appUrl}/api/jobs/webhook`,
-        }),
-      });
-      if (!res.ok) throw new Error(`CloudHike answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-      const job = (await res.json()) as { id?: string };
-      if (!job.id) throw new Error("CloudHike did not return a run id");
-      await db.update(leadRuns).set({ runner: "cloudhike", jobRunId: job.id }).where(eq(leadRuns.id, runId));
-      return "cloudhike";
+      const executionId = await dispatchAppwriteJob("/api/jobs/lead-agent", { runId }, "/api/jobs/webhook");
+      await db.update(leadRuns).set({ runner: "appwrite", jobRunId: executionId }).where(eq(leadRuns.id, runId));
+      return "appwrite";
     } catch (err) {
-      console.error("[jobs] CloudHike run could not be started, falling back to the local runner:", err);
+      console.error("[jobs] Appwrite run could not be started, falling back to the local runner:", err);
     }
   }
 
@@ -82,9 +100,9 @@ async function dispatchLeadRun(runId: string): Promise<"local" | "cloudhike"> {
   return "local";
 }
 
-/** Verifies `x-cloudhike-signature: t=<unix>,v1=<hex>` (HMAC-SHA256 of `${t}.${rawBody}`), max 5 minutes old. */
-export function verifyCloudhikeSignature(rawBody: string, header: string | null) {
-  const key = process.env.JOBS_API_KEY;
+/** Verifies `x-velosig-signature: t=<unix>,v1=<hex>` (HMAC-SHA256 of `${t}.${rawBody}`), max 5 minutes old. */
+export function verifyJobSignature(rawBody: string, header: string | null) {
+  const key = process.env.APPWRITE_JOB_SECRET;
   if (!key || !header) return false;
   const parts = Object.fromEntries(
     header.split(",").map((p) => {
@@ -98,5 +116,5 @@ export function verifyCloudhikeSignature(rawBody: string, header: string | null)
   if (!/^[0-9a-f]{64}$/i.test(v1)) return false;
   const expected = createHmac("sha256", key).update(`${t}.${rawBody}`).digest();
   const given = Buffer.from(v1, "hex");
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  return expected.length === given.length && timingSafeEqual(expected, given);
 }

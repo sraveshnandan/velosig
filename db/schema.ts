@@ -92,7 +92,7 @@ export const businesses = pgTable(
 
 /* ---------- Lead generation ---------- */
 
-export const leadRunner = pgEnum("lead_runner", ["local", "cloudhike"]);
+export const leadRunner = pgEnum("lead_runner", ["local", "cloudhike", "appwrite"]);
 export const leadRunStatus = pgEnum("lead_run_status", ["queued", "running", "succeeded", "failed"]);
 export const leadPlatform = pgEnum("lead_platform", [
   "reddit",
@@ -127,6 +127,7 @@ export type LeadDrafts = {
 };
 
 export const leadRunTrigger = pgEnum("lead_run_trigger", ["manual", "schedule"]);
+export const searchScope = pgEnum("search_scope", ["all", "individual", "company", "enterprise"]);
 export const leadScheduleFrequency = pgEnum("lead_schedule_frequency", ["daily", "weekdays", "weekly"]);
 export const leadScheduleStatus = pgEnum("lead_schedule_status", ["started", "skipped_quota", "skipped_active", "failed"]);
 
@@ -137,6 +138,7 @@ export const leadSchedules = pgTable(
     userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
     mode: leadRunMode("mode").notNull(),
+    searchScope: searchScope("search_scope").notNull().default("all"),
     frequency: leadScheduleFrequency("frequency").notNull(),
     timeOfDay: text("time_of_day").notNull(),
     dayOfWeek: integer("day_of_week"),
@@ -194,6 +196,7 @@ export const leadRuns = pgTable(
     hotLeads: integer("hot_leads").notNull().default(0),
     emailsFound: integer("emails_found").notNull().default(0),
     mode: leadRunMode("mode").notNull().default("quick"),
+    searchScope: searchScope("search_scope").notNull().default("all"),
     // Human-in-the-loop: the computer agent hit a login wall / CAPTCHA / 2FA and is waiting.
     needsHuman: boolean("needs_human").notNull().default(false),
     humanReason: text("human_reason"),
@@ -244,6 +247,7 @@ export const leads = pgTable(
     score: integer("score").notNull().default(0),
     reason: text("reason"),
     status: leadStatus("status").notNull().default("new"),
+    searchScope: searchScope("search_scope").notNull().default("all"),
     drafts: jsonb("drafts").$type<LeadDrafts>(),
     source: leadSource("source").notNull().default("web"),
     // Short note on what the computer agent saw on screen (no images are stored).
@@ -257,6 +261,7 @@ export const leads = pgTable(
   (t) => [
     uniqueIndex("leads_business_post_url_unique").on(t.businessId, t.postUrl),
     index("leads_business_created_idx").on(t.businessId, t.createdAt),
+    index("leads_business_scope_idx").on(t.businessId, t.searchScope),
   ]
 );
 

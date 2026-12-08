@@ -1,14 +1,6 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
-import * as schema from '@/db/schema';
+import type { drizzle } from "drizzle-orm/postgres-js";
+import * as schema from "@/db/schema";
+import { createAppwriteDb } from "@/db/appwrite-db";
 
-const databaseUrl = process.env.DATABASE_URL || 'postgresql://placeholder-url';
-
-const client = postgres(databaseUrl, {
-  prepare: false,
-  max: 25,
-  idle_timeout: 20,
-  connect_timeout: 10,
-});
-export const db = drizzle({ client, schema });
-export * from '@/db/schema';
+export const db = createAppwriteDb() as unknown as ReturnType<typeof drizzle<typeof schema>>;
+export * from "@/db/schema";

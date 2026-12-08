@@ -1,13 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Globe, MonitorSmartphone, Sparkles } from "lucide-react";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
+import { SearchScopeSelector } from "@/components/app/search-scope-selector";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { parseSearchScope, type SearchScope } from "@/lib/search-scope";
 import { cn } from "@/lib/utils";
+
+const SCOPE_STORAGE_KEY = "velosig_search_scope";
 
 export function LeadsPageGenerate() {
   const { active, starting, startError, startRun } = useLeadRun();
@@ -23,7 +34,7 @@ export function LeadsPageGenerate() {
   );
 }
 
-/** "Generate leads" button with a Quick / Deep choice. */
+/** "Generate leads" button with Target Audience (All / Individuals / Companies / Enterprise) + Quick / Deep choice. */
 export function GenerateLeadsMenu({
   onStart,
   disabled,
@@ -31,13 +42,25 @@ export function GenerateLeadsMenu({
   className,
   children,
 }: {
-  onStart: (mode: RunMode) => void;
+  onStart: (mode: RunMode, scope: SearchScope) => void;
   disabled: boolean;
   size?: "lg";
   className?: string;
   children: React.ReactNode;
 }) {
   const { usage, resetCountdown } = useLeadRun();
+  const [scope, setScope] = useState<SearchScope>(() => {
+    if (typeof window === "undefined") return "all";
+    return parseSearchScope(window.localStorage.getItem(SCOPE_STORAGE_KEY));
+  });
+
+  function handleScopeChange(next: SearchScope) {
+    setScope(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SCOPE_STORAGE_KEY, next);
+    }
+  }
+
   if (usage?.runsRemaining === 0) {
     const reset = resetCountdown ? `Resets in ${resetCountdown}` : "Resets at midnight UTC";
     return (
@@ -63,15 +86,25 @@ export function GenerateLeadsMenu({
         {children}
         <ChevronDown className="size-4 opacity-70" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-1.5">
-        <DropdownMenuItem onClick={() => onStart("quick")} className="items-start gap-3 p-2.5">
+      <DropdownMenuContent align="end" className="w-96 p-2">
+        <div className="px-1.5 pt-1 pb-2">
+          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            1. Search area
+          </p>
+          <SearchScopeSelector value={scope} onChange={handleScopeChange} compact />
+        </div>
+        <DropdownMenuSeparator />
+        <p className="px-1.5 pt-1.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          2. Search depth
+        </p>
+        <DropdownMenuItem onClick={() => onStart("quick", scope)} className="items-start gap-3 p-2.5">
           <Globe className="mt-0.5 size-4 text-muted-foreground" />
           <span className="min-w-0">
             <span className="block font-medium">Quick search</span>
             <span className="block text-xs text-muted-foreground">Public web (Reddit, Hacker News, Bluesky, web)</span>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onStart("deep")} className="items-start gap-3 p-2.5">
+        <DropdownMenuItem onClick={() => onStart("deep", scope)} className="items-start gap-3 p-2.5">
           <MonitorSmartphone className="mt-0.5 size-4 text-primary" />
           <span className="min-w-0">
             <span className="block font-medium">Deep search</span>

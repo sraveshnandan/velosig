@@ -19,10 +19,24 @@ const GoogleIcon = () => (
 
 const inputClass = "h-11 pl-10 text-sm";
 
-export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
+function parseUrlError(raw: string | null): string | null {
+  if (!raw) return null;
+  if (raw === "oauth" || raw === "oauth_failed") return "Google sign-in could not be completed. Please try again.";
+  if (raw === "missing_token") return "No sign-in token was returned.";
+  try {
+    const parsed = JSON.parse(raw) as { message?: string };
+    if (parsed?.message) return parsed.message;
+  } catch {
+    // plain string
+  }
+  return raw;
+}
+
+export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"; initialError?: string }) {
   const isSignUp = mode === "sign-up";
   const [state, formAction, pending] = useActionState(isSignUp ? signUpAction : signInAction, undefined);
   const [showPassword, setShowPassword] = useState(false);
+  const urlError = parseUrlError(initialError ?? null);
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
@@ -104,10 +118,10 @@ export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
                 </button>
               </Field>
 
-              {state?.error && (
+              {(state?.error || urlError) && (
                 <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  {state.error}
+                  {state?.error || urlError}
                 </p>
               )}
 

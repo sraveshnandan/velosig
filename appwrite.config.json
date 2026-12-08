@@ -1,0 +1,42 @@
+{
+  "projectId": "6b182c64002ed8b4f439",
+  "endpoint": "https://sgp.cloud.appwrite.io/v1",
+  "buckets": [
+    {
+      "$id": "velosig_storage",
+      "name": "Velosig Storage",
+      "fileSecurity": false,
+      "enabled": true
+    }
+  ],
+  "functions": [
+    {
+      "$id": "job_dispatcher",
+      "name": "Velosig Job Dispatcher",
+      "runtime": "node-22",
+      "execute": [],
+      "events": [],
+      "schedule": "",
+      "timeout": 900,
+      "enabled": true,
+      "logging": true,
+      "entrypoint": "src/main.js",
+      "commands": "npm install",
+      "path": "functions/job-dispatcher"
+    },
+    {
+      "$id": "scheduled_sweep",
+      "name": "Scheduled Lead Sweep",
+      "runtime": "node-22",
+      "execute": [],
+      "events": [],
+      "schedule": "",
+      "timeout": 30,
+      "enabled": true,
+      "logging": true,
+      "entrypoint": "src/main.js",
+      "commands": "npm install",
+      "path": "functions/scheduled-sweep"
+    }
+  ]
+}

@@ -3,8 +3,10 @@ import "server-only";
 import { and, count, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import type { ChatCompletionFunctionTool } from "openai/resources/chat/completions";
 import { businesses, db, integrations, leadAlerts, leadRuns, leadSchedules, leads, outreachLogs, pipelines, type LeadPlatform } from "@/db";
-import { createLeadRun } from "@/lib/leads";
+import { createLeadRun, getDashboardData } from "@/lib/leads";
+import { getUsage } from "@/lib/plans";
 import { startLeadRun } from "@/lib/jobs/runner";
+import { parseSearchScope, SEARCH_SCOPE_VALUES } from "@/lib/search-scope";
 import { createSchedule } from "@/lib/jobs/scheduler";
 import { scheduleSchema } from "@/lib/schedule-schema";
 import { isSafeWebhookUrl } from "@/lib/alerts/webhook";
@@ -225,7 +227,11 @@ export const ASSISTANT_TOOLS: ChatCompletionFunctionTool[] = [
         "Start a new lead search for a business. Use when the user asks to find/generate new leads. Note: this consumes their daily search quota.",
       parameters: {
         type: "object",
-        properties: { businessId: str("Business UUID"), mode: { type: "string", enum: ["quick", "deep"] } },
+        properties: {
+          businessId: str("Business UUID"),
+          mode: { type: "string", enum: ["quick", "deep"] },
+          scope: { type: "string", enum: [...SEARCH_SCOPE_VALUES], description: "Target audience: all, individual, company, or enterprise" },
+        },
         required: ["businessId"],
       },
     },
@@ -428,10 +434,97 @@ export const ASSISTANT_TOOLS: ChatCompletionFunctionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "get_dashboard_overview",
+      description:
+        "Show the full dashboard overview (Leads found, Hot leads, Emails found, Contacted, plus a 7-day chart and platform breakdown) for a business.",
+      parameters: {
+        type: "object",
+        properties: {
+          businessId: str("Business UUID (defaults to active business)"),
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "open_lead_generator",
+      description:
+        "Render an interactive Lead Generator card inside the chat so the user can choose Quick Search or Deep Search and launch a scan with 1 click.",
+      parameters: {
+        type: "object",
+        properties: {
+          businessId: str("Business UUID (defaults to active business)"),
+          defaultMode: { type: "string", enum: ["quick", "deep"], description: "Pre-selected scan mode" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "export_leads",
+      description:
+        "Render an interactive Export Leads card with 1-click Download CSV and Download JSON buttons right in the chat.",
+      parameters: {
+        type: "object",
+        properties: {
+          businessId: str("Optional business UUID to filter"),
+          status: { type: "string", enum: [...LEAD_STATUSES] },
+          minScore: { type: "number" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_billing_usage",
+      description:
+        "Show the user's current plan (Free or Pro), daily searches used/remaining, reset time, and a link to manage billing.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_marketplace_integrations",
+      description:
+        "List the user's connected Marketplace integrations (AI model BYOK, Alerts, Company Inboxes, CRMs, and email-enrichment keys like Hunter/Prospeo/Apollo/Snov) with a direct link to Marketplace.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "navigate_to",
+      description:
+        "Render a direct navigation card with 1-click links to the exact Velosig page(s) the user needs (/dashboard, /leads, /marketplace, /alerts, /pipelines, /schedules, /billing, /connect).",
+      parameters: {
+        type: "object",
+        properties: {
+          title: str("Short card title"),
+          destinations: {
+            type: "array",
+            items: {
+              type: "string",
+              enum: ["dashboard", "leads", "marketplace", "alerts", "pipelines", "schedules", "billing", "connect"],
+            },
+            description: "Which pages to link to",
+          },
+        },
+        required: ["destinations"],
+      },
+    },
+  },
 ];
 
 type Args = {
   businessId?: string;
+  scope?: string;
   status?: string;
   fromStatus?: string;
   minScore?: number;
@@ -469,6 +562,8 @@ type Args = {
   dayOfWeek?: number;
   webhookUrl?: string;
   webhookType?: string;
+  defaultMode?: "quick" | "deep";
+  destinations?: string[];
 };
 
 const leadColumns = {
@@ -862,7 +957,8 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
       if (!owned) return { result: { error: "Business not found." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That business isn't under your account." } }] };
       if (owned.status !== "ready") return { result: { error: "Business not ready." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That business is still being analyzed." } }] };
       const mode = args.mode === "deep" ? "deep" : "quick";
-      const res = await createLeadRun({ userId: ctx.userId, businessId, mode, trigger: "manual" });
+      const searchScope = parseSearchScope(args.scope);
+      const res = await createLeadRun({ userId: ctx.userId, businessId, mode, searchScope, trigger: "manual" });
       if (res.kind === "quota") return { result: { error: "Daily search limit reached." }, blocks: [{ type: "notice", props: { tone: "warn", text: "You've hit today's search limit. Try again tomorrow or upgrade." } }] };
       if (res.kind === "active") return { result: { existing: true, runId: res.runId }, blocks: [{ type: "notice", props: { tone: "info", text: "A search is already running for this business." } }] };
       if (res.kind !== "created") return { result: { error: "Could not start a search." }, blocks: [{ type: "notice", props: { tone: "warn", text: "Could not start a search for that business." } }] };
@@ -1144,6 +1240,183 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
         blocks: [
           { type: "notice", props: { tone: "success", text: `Approved ${approved} DM${approved === 1 ? "" : "s"}. They send one at a time from your X account; you can watch progress on the Outreach page.` } },
           { type: "outreach", props: { items: items.slice(0, 12).map((i) => ({ id: i.id, name: i.targetName ?? i.targetHandle, handle: i.targetHandle, message: i.message, status: i.status })), total: items.length } },
+        ],
+      };
+    }
+
+    case "get_dashboard_overview": {
+      const [biz] = await db
+        .select({ id: businesses.id, name: businesses.name })
+        .from(businesses)
+        .where(args.businessId ? and(eq(businesses.id, args.businessId), eq(businesses.userId, ctx.userId)) : eq(businesses.userId, ctx.userId))
+        .limit(1);
+      if (!biz) {
+        return {
+          result: { error: "No business found yet." },
+          blocks: [{ type: "action_links", props: { title: "Get started", description: "Add a business on your dashboard first.", links: [{ label: "Open Dashboard", href: "/dashboard" }] } }],
+        };
+      }
+      const dash = await getDashboardData(biz.id);
+      return {
+        result: { business: biz.name, stats: dash.stats, perDay: dash.perDay, perPlatform: dash.perPlatform },
+        blocks: [
+          {
+            type: "stats",
+            props: {
+              title: `${biz.name} · Dashboard Overview`,
+              items: [
+                { label: "Leads found", value: String(dash.stats.leadsFound) },
+                { label: "Hot leads (≥80)", value: String(dash.stats.hotLeads) },
+                { label: "Emails found", value: String(dash.stats.emailsFound) },
+                { label: "Contacted", value: String(dash.stats.contacted) },
+              ],
+            },
+          },
+          ...(dash.perDay.length
+            ? [{ type: "bar_chart" as const, props: { title: "Leads this week", data: dash.perDay.map((d) => ({ label: d.label, value: d.leads })) } }]
+            : []),
+        ],
+      };
+    }
+
+    case "open_lead_generator": {
+      const [biz] = await db
+        .select({ id: businesses.id, name: businesses.name })
+        .from(businesses)
+        .where(args.businessId ? and(eq(businesses.id, args.businessId), eq(businesses.userId, ctx.userId)) : eq(businesses.userId, ctx.userId))
+        .limit(1);
+      if (!biz) {
+        return {
+          result: { error: "No business found." },
+          blocks: [{ type: "action_links", props: { title: "Add a business first", links: [{ label: "Open Dashboard", href: "/dashboard" }] } }],
+        };
+      }
+      return {
+        result: { ok: true, businessId: biz.id, businessName: biz.name },
+        blocks: [
+          {
+            type: "lead_run_launcher",
+            props: {
+              businessId: biz.id,
+              businessName: biz.name,
+              defaultMode: args.defaultMode === "deep" ? "deep" : "quick",
+            },
+          },
+        ],
+      };
+    }
+
+    case "export_leads": {
+      const where = leadFilters(ctx, args);
+      const rows = await db
+        .select(leadColumns)
+        .from(leads)
+        .innerJoin(businesses, eq(businesses.id, leads.businessId))
+        .where(where)
+        .orderBy(desc(leads.score), desc(leads.createdAt))
+        .limit(200);
+      const mapped = rows.map((r) => toRow(r as LeadColumnsRow));
+      if (!mapped.length) {
+        return {
+          result: { total: 0 },
+          blocks: [{ type: "notice", props: { tone: "info", text: "No matching leads to export yet. Try running a lead scan first!" } }],
+        };
+      }
+      const businessName = mapped[0]?.businessName || "Velosig";
+      return {
+        result: { ok: true, total: mapped.length, businessName },
+        blocks: [
+          {
+            type: "export_leads",
+            props: {
+              businessId: mapped[0].businessId,
+              businessName,
+              total: mapped.length,
+              leads: mapped,
+            },
+          },
+        ],
+      };
+    }
+
+    case "get_billing_usage": {
+      const usage = await getUsage(ctx.userId);
+      const planLabel = usage.plan === "pro" ? "Pro" : "Free";
+      return {
+        result: { plan: planLabel, used: usage.runsUsed, limit: usage.runsLimit, remaining: usage.runsRemaining },
+        blocks: [
+          {
+            type: "stats",
+            props: {
+              title: "Plan & Daily Usage",
+              items: [
+                { label: "Current Plan", value: planLabel },
+                { label: "Searches Today", value: `${usage.runsUsed} / ${usage.runsLimit}` },
+                { label: "Remaining", value: String(usage.runsRemaining) },
+              ],
+            },
+          },
+          {
+            type: "action_links",
+            props: {
+              links: [{ label: "Manage Plan & Billing", href: "/billing" }],
+            },
+          },
+        ],
+      };
+    }
+
+    case "list_marketplace_integrations": {
+      const rows = await db
+        .select({ provider: integrations.provider, category: integrations.category, enabled: integrations.enabled })
+        .from(integrations)
+        .where(eq(integrations.userId, ctx.userId));
+      return {
+        result: { total: rows.length, connected: rows },
+        blocks: [
+          {
+            type: "list",
+            props: {
+              title: rows.length ? "Connected Integrations" : "No integrations connected yet",
+              items: rows.length
+                ? rows.map((r) => ({ title: r.provider, subtitle: r.category, badge: r.enabled ? "Active" : "Paused" }))
+                : [{ title: "Connect Slack, Telegram, Resend, or BYOK Email Finders", subtitle: "Hunter.io, Prospeo, Apollo.io, Snov.io" }],
+            },
+          },
+          {
+            type: "action_links",
+            props: {
+              links: [{ label: "Open Marketplace", href: "/marketplace" }],
+            },
+          },
+        ],
+      };
+    }
+
+    case "navigate_to": {
+      const PAGE_META: Record<string, { label: string; href: string }> = {
+        dashboard: { label: "Dashboard Overview", href: "/dashboard" },
+        leads: { label: "All Leads", href: "/leads" },
+        marketplace: { label: "Integrations Marketplace", href: "/marketplace" },
+        alerts: { label: "Real-Time Alerts", href: "/alerts" },
+        pipelines: { label: "Automation Pipelines", href: "/pipelines" },
+        schedules: { label: "Recurring Schedules", href: "/schedules" },
+        billing: { label: "Plans & Billing", href: "/billing" },
+        connect: { label: "Connect Socials", href: "/connect" },
+      };
+      const dests = (Array.isArray(args.destinations) ? args.destinations : ["dashboard"])
+        .map((d) => PAGE_META[d])
+        .filter(Boolean);
+      return {
+        result: { ok: true, links: dests },
+        blocks: [
+          {
+            type: "action_links",
+            props: {
+              title: args.title || "Jump straight to",
+              links: dests,
+            },
+          },
         ],
       };
     }
