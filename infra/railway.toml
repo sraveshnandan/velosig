@@ -1,0 +1,23 @@
+[build]
+builder = "nixpacks"
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 100
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3
+
+# Environment variables (set in Railway dashboard)
+# DATABASE_URL - auto-provisioned from PostgreSQL service
+# AUTH_SECRET - generate in dashboard
+# ENCRYPTION_KEY - generate in dashboard
+# GEMINI_API_KEY - your key
+# APPWRITE_ENDPOINT - your Appwrite endpoint
+# APPWRITE_PROJECT_ID - your project ID
+# APPWRITE_API_KEY - your server API key
+# APPWRITE_DATABASE_ID - your database ID
+# NEXT_PUBLIC_APPWRITE_ENDPOINT - same as APPWRITE_ENDPOINT
+# NEXT_PUBLIC_APPWRITE_PROJECT_ID - same as APPWRITE_PROJECT_ID
+# GOOGLE_CLIENT_ID - your Google OAuth client ID
+# GOOGLE_CLIENT_SECRET - your Google OAuth secret
+# Optional: HUNTER_API_KEY, TAVILY_API_KEY, CLOUDHIKE_API_KEY
