@@ -5,7 +5,7 @@ import type { Platform } from "@/lib/mock-data";
 export function Logo({ className }: { className?: string }) {
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <div className="relative grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground glow-primary">
+      <div className="relative grid size-8 place-items-center rounded-xl bg-primary text-primary-foreground glow-primary">
         <Radar className="size-4.5" />
       </div>
       <span className="text-lg font-semibold tracking-tight">Velosig</span>

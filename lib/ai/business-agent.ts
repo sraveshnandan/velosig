@@ -8,7 +8,7 @@ import { businessProfileSchema, type BusinessProfile } from "@/lib/business-sche
 import { analyzeSteps, type BusinessInput } from "@/lib/analyze-business";
 import type { CrawledPage } from "@/db/schema";
 import { callOfficialTool, chatCompletionWithFallback, geminiConfig, loadOfficialTools } from "@/lib/ai/gemini";
-import { fetchPage, isOnSite, type FetchedPage } from "@/lib/ai/crawler";
+import { fetchPage, fetchRenderedPage, isOnSite, type FetchedPage } from "@/lib/ai/crawler";
 
 const MAX_STEPS = 8;
 const MAX_PAGES = 6;
@@ -142,6 +142,32 @@ export async function runBusinessAgent(
 
   const key = (url: string) => url.replace(/#.*$/, "").replace(/\/$/, "");
 
+  // Next.js/React sites ship an almost empty HTML shell; render those in a browser before giving up.
+  async function renderPage(url: string): Promise<FetchedPage | null> {
+    try {
+      return await fetchRenderedPage(url, signal);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return null;
+    }
+  }
+
+  function mergeRendered(base: FetchedPage, rendered: FetchedPage): FetchedPage {
+    return {
+      ...base,
+      title: base.title || rendered.title,
+      description: base.description || rendered.description,
+      text: rendered.text,
+      links: rendered.links.length ? rendered.links : base.links,
+      socials: {
+        x: base.socials.x ?? rendered.socials.x,
+        linkedin: base.socials.linkedin ?? rendered.socials.linkedin,
+        instagram: base.socials.instagram ?? rendered.socials.instagram,
+      },
+      iconUrl: base.iconUrl ?? rendered.iconUrl,
+    };
+  }
+
   async function readPage(url: string): Promise<FetchedPage> {
     const cached = pages.get(key(url));
     if (cached) return cached;
@@ -153,19 +179,30 @@ export async function runBusinessAgent(
     const crawlStep = pagesRead === 1 ? 0 : /pric|plan|feature|product|solution/i.test(path) || pagesRead >= 3 ? 2 : 1;
     step(crawlStep, `Reading ${path === "/" ? "homepage" : path}`, url);
 
+    let page: FetchedPage;
     try {
-      const page = await fetchPage(url, signal);
-      pages.set(key(url), page);
-      pages.set(key(page.url), page);
-      crawled.push({ url: page.url, title: page.title, text: page.text });
-      onProgress?.({ type: "page_crawled", url: page.url, title: page.title, chars: page.text.length, ok: true });
-      if (pagesRead === 1) step(1, "Choosing which pages to read");
-      return page;
+      page = await fetchPage(url, signal);
+      if (page.text.length < MIN_USEFUL_CHARS) {
+        const rendered = await renderPage(page.url);
+        if (rendered && rendered.text.length > page.text.length) page = mergeRendered(page, rendered);
+      }
     } catch (err) {
-      const message = (err as Error).message;
-      onProgress?.({ type: "page_crawled", url, title: "", chars: 0, ok: false, error: message });
-      throw err;
+      if (signal?.aborted) throw err;
+      const original = err as Error;
+      const rendered = await renderPage(url);
+      if (!rendered) {
+        onProgress?.({ type: "page_crawled", url, title: "", chars: 0, ok: false, error: original.message });
+        throw original;
+      }
+      page = rendered;
     }
+
+    pages.set(key(url), page);
+    pages.set(key(page.url), page);
+    crawled.push({ url: page.url, title: page.title, text: page.text });
+    onProgress?.({ type: "page_crawled", url: page.url, title: page.title, chars: page.text.length, ok: true });
+    if (pagesRead === 1) step(1, "Choosing which pages to read");
+    return page;
   }
 
   /* 1. Homepage — fetched up front so we can detect blocked / JS-only sites early. */
@@ -297,7 +334,7 @@ export async function runBusinessAgent(
   const usedDescriptionFallback = totalText < MIN_USEFUL_CHARS;
   if (usedDescriptionFallback && !input.description) {
     throw new Error(
-      "We couldn't read enough from this website (it may block bots or need JavaScript). Add a short description and try again."
+      "We couldn't read enough from this website, even after rendering it in a browser. Add a short description of the business and try again."
     );
   }
 

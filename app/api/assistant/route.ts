@@ -4,6 +4,7 @@ import { assistantMessages, conversations, db } from "@/db";
 import { ACTIVE_BUSINESS_COOKIE, getDbUser } from "@/lib/businesses";
 import { runAssistantTurn } from "@/lib/ai/assistant/agent";
 import { sanitizeOutputText } from "@/lib/ai/guardrails";
+import type { AssistantModelSelection } from "@/lib/ai/user-providers";
 import type { UiBlock } from "@/lib/ai/assistant/types";
 
 export const runtime = "nodejs";
@@ -24,7 +25,11 @@ export async function POST(request: Request) {
   const [user, cookieStore, body] = await Promise.all([
     getDbUser(),
     cookies(),
-    request.json().catch(() => null) as Promise<{ conversationId?: string; message?: string } | null>,
+    request.json().catch(() => null) as Promise<{
+      conversationId?: string;
+      message?: string;
+      modelSelection?: AssistantModelSelection;
+    } | null>,
   ]);
   if (!user) return Response.json({ error: "Please sign in again." }, { status: 401 });
 
@@ -85,6 +90,7 @@ export async function POST(request: Request) {
           activeBusinessId,
           history,
           message,
+          modelSelection: body?.modelSelection,
           onThinking: (delta) => send({ type: "thinking_delta", text: delta }),
           onToolStep: (step) => send({ type: "tool_step", step }),
           onBlock: (block) => {
@@ -92,6 +98,7 @@ export async function POST(request: Request) {
             send({ type: "block", block });
           },
           onText: (delta) => send({ type: "text_delta", text: delta }),
+          onNotice: (text) => send({ type: "notice", text }),
         });
 
         await db.insert(assistantMessages).values({ conversationId: convId, role: "assistant", content: result.text, blocks: result.blocks });

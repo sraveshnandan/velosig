@@ -2,8 +2,33 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db, leadRuns, type Business, type LeadQuery, type LeadRun } from "@/db";
 import { clip } from "@/lib/ai/tools/shared";
+import type { SearchScope } from "@/lib/search-scope";
 
 /** Shared by the web agent (lead-agent.ts) and the cloud computer agent (computer-agent.ts). */
+
+/** Per-segment guidance for the search plan, qualification and drafting prompts. */
+export const SCOPE_GUIDANCE: Record<SearchScope, { plan: string; qualify: string; draft: string }> = {
+  all: {
+    plan: "Cover the best-fit audience from the business profile across individuals, startups, and companies.",
+    qualify: "Score fitScore based on how well the author matches the business's target audience and buyer roles.",
+    draft: "Match the tone of the poster (casual for solo creators, ROI-focused for founders/teams).",
+  },
+  individual: {
+    plan: "TARGET SEGMENT: INDIVIDUALS (solo users, creators, consumers, freelancers). Prioritize Reddit, Bluesky, and web/X queries using personal-use, solo-workflow, and 'alternative to <tool>' phrasing.",
+    qualify: "TARGET SEGMENT: INDIVIDUALS. Do NOT penalize posts for lacking a company name, domain, or job title. Score fitScore on personal need, urgency, and solo/prosumer fit. Reject corporate RFP/procurement posts.",
+    draft: "TARGET SEGMENT: INDIVIDUALS. Keep outreach casual, helpful, and friction-free (self-serve / quick-try CTA rather than enterprise sales calls).",
+  },
+  company: {
+    plan: "TARGET SEGMENT: COMPANIES (SMBs, startups, agencies, 2-200 person teams). Prioritize LinkedIn posts/profiles, Reddit (r/SaaS, r/Entrepreneur, r/smallbusiness), Hacker News, and web queries about team workflows, hiring, and ROI.",
+    qualify: "TARGET SEGMENT: COMPANIES (SMBs & startups). Reward founders, owners, operators, and team-level workflow pain. Down-rank purely hobbyist/personal posts unless they indicate a business.",
+    draft: "TARGET SEGMENT: COMPANIES. Focus on practical outcomes, saving team time, and fast ROI.",
+  },
+  enterprise: {
+    plan: "TARGET SEGMENT: ENTERPRISE (mid-market & large organizations, 200+ employees). Prioritize LinkedIn, Hacker News, GitHub orgs, and web queries around scale bottlenecks, security/compliance (SOC2, SSO, audit), vendor evaluation, and leadership (VP, Director, CTO, Head of).",
+    qualify: "TARGET SEGMENT: ENTERPRISE. Heavily reward identifiable company, companyDomain, and senior decision-maker roles (VP, Director, Head, C-level) or multi-team/compliance intent. Reject or score low on solo/hobbyist/consumer posts.",
+    draft: "TARGET SEGMENT: ENTERPRISE. Write concise, executive, consultative outreach focused on reliability, security, and measurable org-wide impact.",
+  },
+};
 
 export const HOT_SCORE = 80;
 export const MIN_INTENT = 40;

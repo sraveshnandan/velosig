@@ -15,6 +15,7 @@ export type ActionResult = { success: boolean; message?: string; error?: string 
 export const PROPOSAL_ACTIONS: Record<string, string> = {
   propose_forward_lead_status: "forward_lead_status",
   propose_send_outreach_email: "send_outreach_email",
+  propose_send_custom_email: "send_custom_email",
   propose_run_follow_ups: "run_follow_ups",
 };
 
@@ -25,6 +26,11 @@ export function isProposalTool(name: string): boolean {
 const RECORD_ACTIONS = new Set(["create_lead", "update_lead", "add_lead_note", "set_lead_tags", "set_lead_status", "bulk_set_lead_status"]);
 const forwardSchema = z.object({ leadId: z.string().uuid(), channel: z.enum(["telegram", "email"]) });
 const emailSchema = z.object({ leadId: z.string().uuid() });
+const customEmailSchema = z.object({
+  to: z.string().trim().email().optional(),
+  subject: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(10_000),
+});
 const dripSchema = z.object({ businessId: z.string().uuid() });
 
 /**
@@ -142,6 +148,34 @@ export async function performAssistantAction(userId: number, action: string, par
     await db.update(leads).set({ status: "contacted" }).where(eq(leads.id, lead.id));
     void notifyOwnerContacted(userId, { name: lead.personName ?? lead.username ?? "Lead", platform: lead.platform, score: lead.score, postUrl: lead.postUrl, email: lead.email }, business.name);
     return { success: true, message: `Emailed ${lead.email}.` };
+  }
+
+  if (action === "send_custom_email") {
+    const parsed = customEmailSchema.safeParse(params);
+    if (!parsed.success) return { success: false, error: "Invalid email details (recipient, subject, and body required)." };
+
+    const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    const to = parsed.data.to || owner?.email;
+    if (!to) return { success: false, error: "Recipient email is missing." };
+
+    const emailIntegration = (await db.select().from(integrations).where(and(eq(integrations.userId, userId), eq(integrations.enabled, true)))).find(
+      (i) => i.provider === "resend" || i.provider === "sendgrid"
+    );
+    if (!emailIntegration) return { success: false, error: "Connect Resend or SendGrid in the Marketplace first." };
+    const emailCfg = emailIntegration.config as { apiKey?: string; fromName?: string; fromEmail?: string; replyTo?: string } | undefined;
+    if (!emailCfg?.apiKey) return { success: false, error: "Email provider API key is missing." };
+
+    const res = await sendCompanyEmail({
+      to,
+      subject: parsed.data.subject,
+      body: parsed.data.body,
+      provider: emailIntegration.provider as "resend" | "sendgrid",
+      apiKey: emailCfg.apiKey,
+      fromName: emailCfg.fromName || "Velosig",
+      fromEmail: emailCfg.fromEmail,
+      replyTo: emailCfg.replyTo,
+    });
+    return res.ok ? { success: true, message: `Emailed ${to}.` } : { success: false, error: res.error };
   }
 
   if (action === "run_follow_ups") {

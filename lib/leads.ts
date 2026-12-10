@@ -37,7 +37,13 @@ export const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export async function getOwnedBusiness(userId: number, businessId: string | null | undefined) {
   if (typeof businessId !== "string" || !uuidRe.test(businessId)) return null;
   const [row] = await db
-    .select({ id: businesses.id, name: businesses.name, status: businesses.status })
+    .select({
+      id: businesses.id,
+      name: businesses.name,
+      status: businesses.status,
+      competitors: businesses.competitors,
+      competitorMonitors: businesses.competitorMonitors,
+    })
     .from(businesses)
     .where(and(eq(businesses.id, businessId), eq(businesses.userId, userId)))
     .limit(1);
@@ -151,7 +157,7 @@ export async function getRunForUser(userId: number, runId: string) {
     .innerJoin(businesses, eq(businesses.id, leadRuns.businessId))
     .where(and(eq(leadRuns.id, runId), eq(businesses.userId, userId)))
     .limit(1);
-  return row ? toRunStatus(row.run) : null;
+  return row?.run ? toRunStatus(row.run) : null;
 }
 
 /** The raw run row (with its business owner check) — server-side only, never sent as-is. */

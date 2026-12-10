@@ -9,6 +9,13 @@ const MAX_HTML_BYTES = 3_000_000;
 const MAX_LINKS = 80;
 const MAX_REDIRECTS = 5;
 
+/** Browser-rendered fallback used when the raw HTML is an empty JS shell or blocked. */
+const READER_TIMEOUT_MS = 25_000;
+const READER_MIN_GAP_MS = 3_000;
+const READER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 ScoutBot/1.0";
+let nextReaderAt = 0;
+
 export type FetchedPage = {
   url: string;
   title: string;
@@ -209,6 +216,94 @@ function parse(html: string, pageUrl: string): FetchedPage {
 export async function fetchPage(url: string, signal?: AbortSignal): Promise<FetchedPage> {
   const res = await fetchHtml(url, signal);
   return parse(res.html, res.url);
+}
+
+/* ---------- Browser-rendered fallback (r.jina.ai) ---------- */
+
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new CrawlError("Cancelled"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new CrawlError("Cancelled"));
+      },
+      { once: true }
+    );
+  });
+}
+
+/** r.jina.ai renders JS apps in a browser and returns readable Markdown (free tier: ~20 req/min). */
+export async function fetchRenderedPage(rawUrl: string, signal?: AbortSignal): Promise<FetchedPage> {
+  const url = await assertPublicUrl(rawUrl);
+
+  const wait = nextReaderAt - Date.now();
+  if (wait > 0) await sleep(wait, signal);
+  nextReaderAt = Date.now() + READER_MIN_GAP_MS;
+
+  const timeout = AbortSignal.timeout(READER_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`https://r.jina.ai/${url.toString()}`, {
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: { "user-agent": READER_UA, accept: "text/plain" },
+    });
+  } catch (err) {
+    if (timeout.aborted) throw new CrawlError(`The reader timed out after ${READER_TIMEOUT_MS / 1000}s`);
+    if (signal?.aborted) throw err;
+    throw new CrawlError(`The reader could not load the page: ${(err as Error).message}`);
+  }
+  if (!res.ok) throw new CrawlError(`The reader could not render the page (HTTP ${res.status})`);
+
+  const raw = (await res.text()).trim();
+  const marker = raw.indexOf("Markdown Content:");
+  const body = (marker === -1 ? raw : raw.slice(marker + "Markdown Content:".length)).trim();
+  if (!body) throw new CrawlError("The reader returned an empty page");
+
+  const title = raw.match(/^Title:\s*(.+)$/m)?.[1]?.trim() ?? "";
+  const base = new URL(url);
+  const links = new Map<string, string>();
+  const socials: FetchedPage["socials"] = { x: null, linkedin: null, instagram: null };
+
+  for (const m of body.matchAll(/\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g)) {
+    let link: URL;
+    try {
+      link = new URL(m[2]);
+    } catch {
+      continue;
+    }
+    const host = link.hostname.replace(/^www\./, "");
+    if (!socials.x && /^(x|twitter)\.com$/.test(host) && /^\/[^/]+\/?$/.test(link.pathname) && !/\/(intent|share|home)/.test(link.pathname)) socials.x = link.toString();
+    if (!socials.linkedin && /(^|\.)linkedin\.com$/.test(host) && /^\/(company|in|showcase)\//.test(link.pathname)) socials.linkedin = link.toString();
+    if (!socials.instagram && /(^|\.)instagram\.com$/.test(host) && /^\/[^/]+\/?$/.test(link.pathname) && !/^\/(p|explore)\//.test(link.pathname)) socials.instagram = link.toString();
+    if (!sameSite(link.hostname, base.hostname) || ASSET.test(link.pathname)) continue;
+    link.hash = "";
+    const key = link.toString().replace(/\/$/, "");
+    if (key === url.toString().replace(/\/$/, "") || links.has(key)) continue;
+    links.set(key, m[1].replace(/\s+/g, " ").trim().slice(0, 60));
+    if (links.size >= MAX_LINKS) break;
+  }
+
+  const text = body
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[ \t\f\v\u00a0]+/g, " ")
+    .replace(/ *\n\s*\n\s*/g, "\n\n")
+    .trim()
+    .slice(0, MAX_TEXT_CHARS);
+
+  return {
+    url: url.toString(),
+    title,
+    description: "",
+    text,
+    links: [...links].map(([linkUrl, linkText]) => ({ url: linkUrl, text: linkText })),
+    socials,
+    iconUrl: null,
+  };
 }
 
 /** Only allow the agent to crawl the business's own site (any subdomain of it). */

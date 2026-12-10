@@ -123,25 +123,25 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
           </div>
 
           <Section title="Pipeline Analytics">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-xl border bg-card p-4">
+            <div className="grid grid-cols-2 gap-4 p-4">
+              <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Outreached</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.outreached ?? 0}</p>
                 <p className="text-xs text-muted-foreground/50">of leads contacted</p>
               </div>
-              <div className="rounded-xl border bg-card p-4">
+              <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Replies</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.replies ?? 0}</p>
                 <p className="text-xs text-muted-foreground/50">received</p>
               </div>
-              <div className="rounded-xl border bg-card p-4">
+              <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Response Rate</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">
                   {data.pipeline?.responseRate ?? 0}%
                 </p>
                 <p className="text-xs text-muted-foreground/50">average</p>
               </div>
-              <div className="rounded-xl border bg-card p-4">
+              <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Step 2 Drip</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.step2Sent ?? 0}</p>
                 <p className="text-xs text-muted-foreground/50">follow-ups sent</p>
@@ -149,9 +149,9 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
             </div>
           </Section>
 
-          <section className="rounded-xl border bg-card">
-            <div className="flex items-center justify-between border-b px-4 py-3">
-              <h2 className="text-sm font-medium">Recent leads</h2>
+          <section className="app-panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Recent leads</h2>
               <Link href="/leads" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
                 View all <ArrowRight className="size-3.5" />
               </Link>
@@ -186,7 +186,7 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
 
 function StatTile({ label, value }: { label: string; value: number | null }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="app-stat">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={value == null ? "mt-2 text-2xl font-semibold text-muted-foreground" : "mt-2 text-2xl font-semibold tabular-nums"}>
         {value == null ? "—" : value.toLocaleString()}
@@ -212,7 +212,7 @@ function FirstRunCard({
 }) {
   const hunting = busy && !starting;
   return (
-    <div className="grid min-h-[22rem] place-items-center rounded-xl border bg-card p-8">
+    <div className="app-panel grid min-h-[22rem] place-items-center overflow-hidden p-8">
       <div className="flex max-w-md flex-col items-center text-center">
         {hunting ? (
           <>

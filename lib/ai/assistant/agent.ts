@@ -6,7 +6,8 @@ import { listReadyBusinesses } from "@/lib/businesses";
 import { cerebras, cerebrasConfig, gemini, isGemini, isRecoverableLlmError, optionalGeminiConfig } from "@/lib/ai/gemini";
 import { evaluateInputGuardrail, sanitizeOutputText, wrapUserPayload } from "@/lib/ai/guardrails";
 import { ASSISTANT_TOOLS, runAssistantTool } from "@/lib/ai/assistant/tools";
-import { getUserAiTarget } from "@/lib/ai/user-providers";
+import { attemptProvider, describeProviderFailure, neutralizeToolTurn, type TurnResult } from "@/lib/ai/assistant/provider-loop";
+import { resolveUserAiTarget, type AssistantModelSelection } from "@/lib/ai/user-providers";
 import type { UiBlock } from "@/lib/ai/assistant/types";
 
 const MAX_TURNS = 8;
@@ -64,39 +65,39 @@ function summarizeToolOutcome(name: string, result: unknown, blocks: UiBlock[]):
   return `Completed ${name.replace(/_/g, " ")}`;
 }
 
-// `extra` carries the provider's opaque per-call metadata. For Gemini 3 the OpenAI-compat endpoint
-// returns `extra_content.google.thought_signature`, which MUST be echoed back in the next turn's
-// functionCall part or the API rejects the request with a 400 (INVALID_ARGUMENT).
-type ToolCallAcc = { id: string; name: string; args: string; extra?: unknown };
-type TurnResult = { content: string; calls: ToolCallAcc[] };
-
 /**
- * Runs one assistant turn: a bounded tool-calling loop over Gemini, with the model's text streamed
- * back through `onText` as it is generated. Read tools run immediately; mutating tools are limited
- * to status updates and *proposed* forwards (which render a confirm card and send nothing).
+ * Runs one assistant turn: a bounded tool-calling loop over the available model providers, with the
+ * model's text streamed back through `onText` as it is generated. Read tools run immediately;
+ * mutating tools are limited to status updates and *proposed* forwards (which render a confirm card
+ * and send nothing).
  */
 export async function runAssistantTurn({
   userId,
   activeBusinessId,
   history,
   message,
+  modelSelection,
   signal,
   onBlock,
   onText,
   onThinking,
   onToolStep,
+  onNotice,
 }: {
   userId: number;
   activeBusinessId?: string | null;
   history: AssistantHistoryItem[];
   message: string;
+  modelSelection?: AssistantModelSelection;
   signal?: AbortSignal;
   onBlock?: (block: UiBlock) => void;
   onText?: (delta: string) => void;
   onThinking?: (delta: string) => void;
   onToolStep?: (step: AssistantToolStepEvent) => void;
+  /** A short, user-facing note (e.g. "your model was too small — used the platform model instead"). */
+  onNotice?: (text: string) => void;
 }): Promise<AssistantTurnResult> {
-  const byok = await getUserAiTarget(userId).catch(() => null);
+  const byok = await resolveUserAiTarget(userId, modelSelection).catch(() => null);
   const byokTargets = byok ? [byok] : [];
   const guardId = "guardrail_input";
   onToolStep?.({ id: guardId, name: "guardrail_input", label: "Checking scope & safety", status: "running" });
@@ -155,7 +156,7 @@ export async function runAssistantTurn({
     "- Never expose secrets or internal ids unless the user asks.",
   ].join("\n");
 
-  const convo: ChatCompletionMessageParam[] = [
+  const baseConvo: ChatCompletionMessageParam[] = [
     { role: "system", content: system },
     ...history.map(
       (m) =>
@@ -166,6 +167,43 @@ export async function runAssistantTurn({
     ),
     { role: "user", content: wrapUserPayload(message) },
   ];
+
+  /**
+   * The tool calls made during this turn, grouped by the provider that authored them and kept in
+   * chronological order.
+   */
+  const toolEntries: { provider: number; messages: ChatCompletionMessageParam[] }[] = [];
+
+  /**
+   * The conversation for one provider.
+   *
+   * A provider only receives the function-call history it authored itself. Tool calls made by a
+   * different provider are passed on as plain text, because function-call parts carry provider
+   * specific metadata: Gemini 3 answers HTTP 400 ("Function call is missing a thought_signature")
+   * when it receives a tool call another provider authored. Neutralizing the handover keeps the
+   * fallback provider usable instead of failing the whole turn.
+   */
+  const convoFor = (tIdx: number): ChatCompletionMessageParam[] => {
+    if (!toolEntries.length) return baseConvo;
+    const parts: ChatCompletionMessageParam[] = [];
+    let foreign: ChatCompletionMessageParam[] = [];
+    const flushForeign = () => {
+      if (!foreign.length) return;
+      const neutral = neutralizeToolTurn(foreign);
+      if (neutral) parts.push(neutral);
+      foreign = [];
+    };
+    for (const entry of toolEntries) {
+      if (entry.provider === tIdx) {
+        flushForeign();
+        parts.push(...entry.messages);
+      } else {
+        foreign.push(...entry.messages);
+      }
+    }
+    flushForeign();
+    return [...baseConvo, ...parts];
+  };
 
   const blocks: UiBlock[] = [];
   const emit = (list: UiBlock[]) => {
@@ -197,6 +235,33 @@ export async function runAssistantTurn({
     onSuccess?: () => void;
     onFailure?: (err: unknown) => void;
   };
+  const platformTargets: ProviderTarget[] = [
+    ...(cCfg && cClient
+      ? [{ client: cClient, model: cCfg.assistantModel, temperature: cCfg.temperature, isGeminiModel: false }]
+      : []),
+    ...(gCfg
+      ? [{ client: gemini(), model: gCfg.model, temperature: gCfg.temperature, isGeminiModel: isGemini(gCfg.model) }]
+      : []),
+  ];
+
+  if (modelSelection?.source === "platform" && modelSelection.provider === "gemini" && gCfg) {
+    const chosenModel = modelSelection.model?.trim() || gCfg.model;
+    platformTargets.unshift({
+      client: gemini(),
+      model: chosenModel,
+      temperature: gCfg.temperature,
+      isGeminiModel: isGemini(chosenModel),
+    });
+  } else if (modelSelection?.source === "platform" && modelSelection.provider === "cerebras" && cCfg && cClient) {
+    const chosenModel = modelSelection.model?.trim() || cCfg.assistantModel;
+    platformTargets.unshift({
+      client: cClient,
+      model: chosenModel,
+      temperature: cCfg.temperature,
+      isGeminiModel: false,
+    });
+  }
+
   const targets: ProviderTarget[] = [
     ...(byok
       ? [{
@@ -209,49 +274,80 @@ export async function runAssistantTurn({
           onFailure: byok.onFailure,
         }]
       : []),
-    ...(cCfg && cClient
-      ? [{ client: cClient, model: cCfg.assistantModel, temperature: cCfg.temperature, isGeminiModel: false }]
-      : []),
-    ...(gCfg
-      ? [{ client: gemini(), model: gCfg.model, temperature: gCfg.temperature, isGeminiModel: isGemini(gCfg.model) }]
-      : []),
+    ...platformTargets,
   ];
   if (!targets.length) throw new Error("Connect an AI model in Marketplace or configure a platform AI provider.");
   // Stream a user-safe progress status, never the model's hidden reasoning tokens.
   onThinking?.("Working through your Velosig request…");
 
+  // One notice per turn is enough; a later turn must not repeat it.
+  let notifiedAboutByok = false;
+
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     let result: TurnResult | null = null;
     let lastErr: unknown;
+    let emptyReply = false;
+    // Which provider produced the current reply (-1 = none yet).
+    let answerProvider = -1;
 
     for (let tIdx = 0; tIdx < targets.length; tIdx++) {
       const target = targets[tIdx];
-      try {
-        try {
-          result = await streamTurn(target.client, target.model, target.temperature, target.isGeminiModel, convo, signal);
-        } catch (streamErr) {
-          if (signal?.aborted) throw streamErr;
-          if (isRecoverableLlmError(streamErr) && tIdx < targets.length - 1) {
-            target.onFailure?.(streamErr);
-            console.warn(`[assistant] ${target.label ?? target.model} unavailable (${(streamErr as Error).message.slice(0, 80)}), failing over…`);
-            continue;
-          }
-          console.warn("[assistant] streaming failed, falling back to non-streaming:", (streamErr as Error).message);
-          result = await plainTurn(target.client, target.model, target.temperature, target.isGeminiModel, convo, signal);
-        }
+      const label = target.label ?? target.model;
+      const outcome = await attemptProvider({
+        target: {
+          client: target.client,
+          model: target.model,
+          temperature: target.temperature,
+          isGeminiModel: target.isGeminiModel,
+          label,
+        },
+        convo: convoFor(tIdx),
+        tools: ASSISTANT_TOOLS,
+        signal,
+        isRecoverable: isRecoverableLlmError,
+      });
+
+      if (outcome.ok) {
+        result = outcome.result;
+        answerProvider = tIdx;
         target.onSuccess?.();
         if (result.content) onDelta(sanitizeOutputText(result.content));
         break;
-      } catch (err) {
-        lastErr = err;
-        target.onFailure?.(err);
-        if (signal?.aborted) throw err;
-        if (isRecoverableLlmError(err) && tIdx < targets.length - 1) {
-          console.warn(`[assistant] ${target.label ?? target.model} failed (${(err as Error).message.slice(0, 80)}), failing over…`);
-          continue;
-        }
-        throw err;
       }
+
+      // The provider could not answer. A user's own model must never end the turn on its own, so we
+      // always move on to the next target when one is left; only the last failure is surfaced.
+      target.onFailure?.(outcome.error);
+      emptyReply = outcome.reason === "empty_reply";
+      if (!emptyReply) lastErr = outcome.error;
+      if (tIdx < targets.length - 1) {
+        const reason = emptyReply ? "returned an empty reply" : `failed (${describeProviderFailure(outcome.error)})`;
+        console.warn(`[assistant] ${label} ${reason}, failing over…`);
+        // Tell the user when it was *their* model that could not answer — otherwise a key that is
+        // too small or rate-limited looks like it is working while nothing is actually running on it.
+        if (label.startsWith("byok:") && !notifiedAboutByok) {
+          notifiedAboutByok = true;
+          const providerName = label.slice("byok:".length);
+          onNotice?.(
+            emptyReply
+              ? `Your ${providerName} model returned an empty reply, so this answer came from the platform model. Pick a chat model in Marketplace → AI Models.`
+              : `Your ${providerName} model could not answer (${describeProviderFailure(outcome.error)}), so this answer came from the platform model.`
+          );
+        }
+        continue;
+      }
+      if (emptyReply) {
+        // Every provider answered with nothing. Say so instead of rendering an empty bubble.
+        const hint = label.startsWith("byok:")
+          ? `Your selected model (${label.slice("byok:".length)}) returned an empty reply — it cannot drive a chat. Pick a chat model in Marketplace → AI Models.`
+          : "The AI model returned an empty reply. Please try again, or pick another model in Marketplace → AI Models.";
+        onDelta(hint);
+        return { text: hint, blocks };
+      }
+      // Every provider failed. Log the raw provider error server-side and surface a readable one.
+      const raw = lastErr ?? outcome.error;
+      console.error("[assistant] all providers failed:", raw);
+      throw new Error(`The assistant could not reach an AI provider — ${describeProviderFailure(raw)}.`);
     }
 
     if (!result) throw lastErr ?? new Error("Assistant failed to respond");
@@ -263,7 +359,8 @@ export async function runAssistantTurn({
     // Some providers stream tool calls without ids/indexes — give every call a stable id we reuse
     // for both the assistant message and the matching tool result.
     const calls = result.calls.map((c, i) => ({ ...c, id: c.id || `call_${i}` }));
-    convo.push({
+    const entry: { provider: number; messages: ChatCompletionMessageParam[] } = { provider: answerProvider, messages: [] };
+    entry.messages.push({
       role: "assistant",
       content: result.content || null,
       tool_calls: calls.map((c) => ({
@@ -274,6 +371,7 @@ export async function runAssistantTurn({
         ...(c.extra ? { extra_content: c.extra } : {}),
       })),
     } as ChatCompletionMessageParam);
+    toolEntries.push(entry);
 
     // Run the turn's tool calls in parallel, then apply results in order (so blocks stay ordered).
     const outcomes = await Promise.all(
@@ -317,7 +415,7 @@ export async function runAssistantTurn({
     );
     for (const { call, out } of outcomes) {
       emit(out.blocks);
-      convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out.result).slice(0, 6_000) });
+      entry.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out.result).slice(0, 6_000) });
     }
 
     // Give the final answer its own paragraph if the model wrote a preamble before calling tools.
@@ -327,70 +425,3 @@ export async function runAssistantTurn({
   return { text: sanitizeOutputText(fullText.trim()) || "I gathered what I could — see the cards above.", blocks };
 }
 
-async function streamTurn(
-  client: OpenAI,
-  model: string,
-  temperature: number,
-  isGeminiModel: boolean,
-  convo: ChatCompletionMessageParam[],
-  signal: AbortSignal | undefined
-): Promise<TurnResult> {
-  const stream = await client.chat.completions.create(
-    {
-      model,
-      messages: convo,
-      tools: ASSISTANT_TOOLS,
-      tool_choice: "auto",
-      temperature,
-      max_tokens: 2_000,
-      stream: true,
-      ...(isGeminiModel ? { reasoning_effort: "low" as const } : {}),
-    },
-    { signal }
-  );
-
-  let content = "";
-  const acc: ToolCallAcc[] = [];
-  for await (const chunk of stream) {
-    const delta = chunk.choices[0]?.delta;
-    if (!delta) continue;
-    if (delta.content) content += delta.content;
-    for (const tc of delta.tool_calls ?? []) {
-      const idx = tc.index ?? 0;
-      if (!acc[idx]) acc[idx] = { id: "", name: "", args: "" };
-      if (tc.id) acc[idx].id = tc.id;
-      const extra = (tc as { extra_content?: unknown }).extra_content;
-      if (extra) acc[idx].extra = extra;
-      if (tc.function?.name) acc[idx].name += tc.function.name;
-      if (tc.function?.arguments) acc[idx].args += tc.function.arguments;
-    }
-  }
-  return { content, calls: acc.filter((c) => c && c.name) };
-}
-
-async function plainTurn(
-  client: OpenAI,
-  model: string,
-  temperature: number,
-  isGeminiModel: boolean,
-  convo: ChatCompletionMessageParam[],
-  signal: AbortSignal | undefined
-): Promise<TurnResult> {
-  const res = await client.chat.completions.create(
-    {
-      model,
-      messages: convo,
-      tools: ASSISTANT_TOOLS,
-      tool_choice: "auto",
-      temperature,
-      max_tokens: 2_000,
-      ...(isGeminiModel ? { reasoning_effort: "low" as const } : {}),
-    },
-    { signal }
-  );
-  const msg = res.choices[0]?.message;
-  const calls: ToolCallAcc[] = (msg?.tool_calls ?? [])
-    .filter((c) => c.type === "function")
-    .map((c) => ({ id: c.id, name: c.function.name, args: c.function.arguments, extra: (c as { extra_content?: unknown }).extra_content }));
-  return { content: msg?.content ?? "", calls };
-}

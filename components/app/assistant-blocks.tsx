@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Download, ExternalLink, FileJson, FileSpreadsheet, Loader2, Play, Radar, Send, Sparkles } from "lucide-react";
 import { toast } from "@/components/ui/toast";
@@ -381,7 +381,54 @@ const TASK_TONE: Record<string, string> = {
 };
 
 function TaskCard(props: Extract<UiBlock, { type: "task" }>["props"]) {
-  const { id, title, status, mode, progress, result, error } = props;
+  const [live, setLive] = useState({
+    title: props.title,
+    status: props.status,
+    mode: props.mode,
+    progress: props.progress,
+    result: props.result,
+    error: props.error,
+  });
+
+  useEffect(() => {
+    const active = live.status === "queued" || live.status === "running" || live.status === "waiting_approval";
+    if (!active) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/agent-tasks/${encodeURIComponent(props.id)}`, { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => null)) as {
+          task?: { title?: string; status?: string; mode?: string; progress?: number; result?: string | null; error?: string | null };
+        } | null;
+        if (data?.task && !cancelled) {
+          const t = data.task;
+          setLive((prev) => ({
+            title: t.title ?? prev.title,
+            status: (t.status as typeof prev.status) ?? prev.status,
+            mode: (t.mode as typeof prev.mode) ?? prev.mode,
+            progress: typeof t.progress === "number" ? t.progress : prev.progress,
+            result: t.result ?? undefined,
+            error: t.error ?? undefined,
+          }));
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    };
+
+    const first = setTimeout(() => void poll(), 1_000);
+    const timer = setInterval(() => void poll(), 2_500);
+    return () => {
+      cancelled = true;
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [props.id, live.status]);
+
+  const { title, status, mode, progress, result, error } = live;
+  const id = props.id;
   return (
     <div className="rounded-lg border bg-card p-3 text-xs">
       <div className="flex items-center gap-2">
@@ -487,11 +534,12 @@ function LeadRunLauncherBlock({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ businessId, mode }),
       });
-      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
-      if (!res.ok || !data.id) {
+      const data = (await res.json().catch(() => ({}))) as { id?: string; runId?: string; error?: string };
+      const startedId = data.runId ?? data.id;
+      if (!res.ok || !startedId) {
         toast.add({ title: "Could not start search", description: data.error || "Please try again.", type: "error" });
       } else {
-        setRunId(data.id);
+        setRunId(startedId);
         toast.add({
           title: `${mode === "deep" ? "Deep" : "Quick"} search started`,
           description: `Scanning for ${businessName} leads…`,

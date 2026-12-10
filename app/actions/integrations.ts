@@ -8,7 +8,7 @@ import { getDbUser } from "@/lib/businesses";
 import { testTelegramConnection } from "@/lib/integrations/telegram";
 import { testWhatsAppConnection, type WhatsAppConfig } from "@/lib/integrations/whatsapp";
 import { sendTestAlert } from "@/lib/alerts/webhook";
-import { AI_PROVIDERS, isAiProvider, listProviderModels, testProviderModel } from "@/lib/ai/user-providers";
+import { AI_PROVIDERS, isAiProvider, listProviderModels, testProviderModel, type ProviderModel } from "@/lib/ai/user-providers";
 import { decryptProviderSecret, encryptProviderSecret, redactIntegrationConfig } from "@/lib/ai/provider-secrets";
 
 const integrationSchema = z.object({
@@ -46,7 +46,7 @@ export async function getIntegrationsAction(): Promise<{ integrations: Integrati
 
 export async function saveIntegrationAction(
   data: z.infer<typeof integrationSchema>
-): Promise<{ success: boolean; id?: string; error?: string }> {
+): Promise<{ success: boolean; id?: string; error?: string; warning?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
 
@@ -75,6 +75,29 @@ export async function saveIntegrationAction(
       const apiKeyEncrypted = apiKey ? encryptProviderSecret(apiKey) : existingConfig.apiKeyEncrypted;
       if (typeof apiKeyEncrypted !== "string") return { success: false, error: "Enter an API key to connect this provider." };
 
+      // Never store a key+model pair that cannot answer. A moderation model, a model the account
+      // does not have, or one whose token budget is too small for the assistant's prompt all pass a
+      // plain "save" and then leave the assistant silent — so the pair is proven here, on the server.
+      let keyToTest = apiKey;
+      if (!keyToTest) {
+        try {
+          keyToTest = decryptProviderSecret(apiKeyEncrypted);
+        } catch {
+          return { success: false, error: "The saved key could not be read. Enter the API key again." };
+        }
+      }
+      const test = await testProviderModel(provider, keyToTest, model);
+      let warning: string | undefined;
+      if (!test.ok) {
+        const transient =
+          /rate[ _-]?limit|out of quota|unavailable right now|fetch failed|timeout|timed out|ECONNRESET|socket hang up|overloaded/i.test(
+            test.error ?? ""
+          );
+        if (!transient) return { success: false, error: test.error ?? "This key and model could not complete a test request." };
+        // The provider is having a moment: save it, but say so.
+        warning = `Saved, but the connection test did not pass right now: ${test.error}`;
+      }
+
       // Only one user-selected model/provider is active at a time; save the switch atomically.
       const savedId = await db.transaction(async (tx) => {
         await tx
@@ -95,7 +118,7 @@ export async function saveIntegrationAction(
         return created.id;
       });
       revalidatePath("/marketplace");
-      return { success: true, id: savedId };
+      return { success: true, id: savedId, warning };
     }
 
     if (id) {
@@ -183,7 +206,7 @@ async function savedAiKey(userId: number, provider: string, supplied: unknown): 
 export async function listAiModelsAction(
   provider: string,
   apiKey: string
-): Promise<{ success: boolean; models?: string[]; error?: string }> {
+): Promise<{ success: boolean; models?: string[]; details?: ProviderModel[]; error?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
   if (!isAiProvider(provider)) return { success: false, error: "Unsupported AI provider." };
@@ -191,7 +214,7 @@ export async function listAiModelsAction(
   if (!key) return { success: false, error: "Enter an API key first." };
   const result = await listProviderModels(provider, key);
   return result.models.length
-    ? { success: true, models: result.models }
+    ? { success: true, models: result.models, details: result.details }
     : { success: false, error: result.error || "No models were returned." };
 }
 

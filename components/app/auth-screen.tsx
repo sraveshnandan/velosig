@@ -51,7 +51,7 @@ export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"
 
         <div className="flex flex-1 items-center justify-center py-12">
           <div className="w-full max-w-sm animate-rise">
-            <h1 className="text-3xl font-semibold tracking-tight">
+            <h1 className="text-3xl font-medium leading-[1.05] tracking-[-0.045em]">
               {isSignUp ? "Create your account" : "Welcome back"}
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -205,7 +205,7 @@ function Showcase() {
       </div>
 
       <div className="relative max-w-lg">
-        <h2 className="text-4xl font-semibold leading-tight tracking-tight">
+        <h2 className="text-4xl font-medium leading-[1.05] tracking-[-0.045em]">
           Your next customers are <span className="text-gradient">already posting.</span>
         </h2>
         <p className="mt-4 text-muted-foreground">

@@ -10,10 +10,8 @@ export default async function PrivacyPage() {
       <SaasNavbar signedIn={Boolean(user)} />
       <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 space-y-8">
         <div className="border-b border-border pb-6">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            Legal
-          </p>
-          <h1 className="mt-2 text-4xl font-bold tracking-tight">Privacy Policy</h1>
+          <span className="app-eyebrow">Legal</span>
+          <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] sm:text-5xl">Privacy Policy</h1>
           <p className="mt-2 text-xs text-muted-foreground">
             Last updated: December 1, 2026
           </p>

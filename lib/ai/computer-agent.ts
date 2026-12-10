@@ -461,6 +461,11 @@ Reply with ONLY JSON: {"searches":[{"platform":"x"|"linkedin"|"instagram"|"reddi
         if (this.enqueue({ kind: "search", search: { platform, query, url } })) n++;
       }
     }
+    const monitors = Array.isArray(this.business.competitorMonitors) ? this.business.competitorMonitors : [];
+    for (const m of monitors) {
+      if (!m.enabled || !this.platforms.includes(m.platform)) continue;
+      if (this.enqueue({ kind: "search", search: { platform: m.platform, query: `${m.name} post engagers`, url: m.url } })) n++;
+    }
     await this.report({
       thinking: `Planned ${n} searches across ${this.platforms.map((p) => SOCIAL_CONFIG[p].label).join(" & ")}`,
     });

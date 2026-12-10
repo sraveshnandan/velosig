@@ -1,0 +1,10 @@
+name = "velosig-scheduled-sweep"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Set to your deployed public app URL, e.g. https://velosig.yourdomain.com
+VELOSIG_APP_URL = "https://velosig.vercel.app"

@@ -87,6 +87,25 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [scopeFilter, setScopeFilter] = useState<SearchScope>("all");
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [verifiedMap, setVerifiedMap] = useState<Record<string, { status: string; label: string; mxHost: string | null }>>({});
+
+  async function verifyLeadEmail(leadId: string) {
+    if (verifyingId) return;
+    setVerifyingId(leadId);
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(leadId)}/verify-email`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { status?: string; label?: string; mxHost?: string | null };
+      if (res.ok && data.status && data.label) {
+        setVerifiedMap((prev) => ({
+          ...prev,
+          [leadId]: { status: data.status!, label: data.label!, mxHost: data.mxHost ?? null },
+        }));
+      }
+    } finally {
+      setVerifyingId(null);
+    }
+  }
 
   function applyPreset(preset: DatePreset) {
     setDatePreset(preset);
@@ -297,6 +316,11 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                       <div className="flex items-center gap-1.5">
                         <p className="max-w-48 truncate font-medium">{displayName(l)}</p>
                         <SearchScopeBadge scope={l.searchScope} />
+                        {l.tags?.includes("competitor-engager") && (
+                          <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500 shrink-0">
+                            Competitor engager
+                          </span>
+                        )}
                         {getDeanonTrail(l) && (
                           <span
                             title={getDeanonTrail(l) ?? undefined}
@@ -338,15 +362,35 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => alert(`Verifying email for ${l.personName || l.username || "Lead"}`)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-                  >
-                    <RefreshCcw className="size-3" />
-                    Verify
-                  </button>
+                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  {!l.email ? (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  ) : verifiedMap[l.id] ? (
+                    <span
+                      title={verifiedMap[l.id].mxHost ? `MX: ${verifiedMap[l.id].mxHost}` : undefined}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+                        verifiedMap[l.id].status === "mx_valid"
+                          ? "bg-emerald-500/10 text-emerald-500"
+                          : verifiedMap[l.id].status === "risky_role"
+                            ? "bg-amber-500/10 text-amber-500"
+                            : "bg-destructive/10 text-destructive"
+                      )}
+                    >
+                      <CheckCircle2 className="size-3" />
+                      {verifiedMap[l.id].label}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={verifyingId === l.id}
+                      onClick={() => verifyLeadEmail(l.id)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCcw className={cn("size-3", verifyingId === l.id && "animate-spin")} />
+                      {verifyingId === l.id ? "Checking…" : "Verify"}
+                    </button>
+                  )}
                 </td>
               </tr>
               ))
@@ -374,6 +418,9 @@ function LeadDetail({ lead }: { lead: Lead }) {
   const [loadedLeadId, setLoadedLeadId] = useState<string | null>(null);
   const [computerLoading, setComputerLoading] = useState(false);
   const [copilotPreviewUrl, setCopilotPreviewUrl] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState(lead.drafts);
+  const [writingDrafts, setWritingDrafts] = useState(false);
+  const [draftsError, setDraftsError] = useState<string | null>(null);
 
   const loadingLogs = loadedLeadId !== lead.id;
 
@@ -451,13 +498,33 @@ function LeadDetail({ lead }: { lead: Lead }) {
     }
   };
 
+  const handleWriteDrafts = async () => {
+    if (writingDrafts) return;
+    setWritingDrafts(true);
+    setDraftsError(null);
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/drafts`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { drafts?: Lead["drafts"]; error?: string };
+      if (res.ok && data.drafts) {
+        setDrafts(data.drafts);
+        router.refresh();
+      } else {
+        setDraftsError(data.error || "Couldn't write a draft right now.");
+      }
+    } catch {
+      setDraftsError("Couldn't write a draft right now — try again in a moment.");
+    } finally {
+      setWritingDrafts(false);
+    }
+  };
+
   const handleOpenInCloudComputer = async () => {
     setComputerLoading(true);
     try {
       const res = await openPostInCloudComputerAction(lead.id);
       if (res.success && res.previewUrl) {
         setCopilotPreviewUrl(res.previewUrl);
-        const draftToCopy = lead.drafts?.replyComment || lead.drafts?.directMessage;
+        const draftToCopy = drafts?.replyComment || drafts?.directMessage;
         if (draftToCopy) {
           await navigator.clipboard?.writeText(draftToCopy);
         }
@@ -555,21 +622,21 @@ function LeadDetail({ lead }: { lead: Lead }) {
           </p>
         )}
 
-        {lead.drafts ? (
+        {drafts ? (
           <div className="space-y-3">
-            {lead.drafts.safetyTip && (
+            {drafts.safetyTip && (
               <div className="flex items-start gap-2 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-400">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  <strong>Community Safety Tip:</strong> {lead.drafts.safetyTip}
+                  <strong>Community Safety Tip:</strong> {drafts.safetyTip}
                 </span>
               </div>
             )}
-            <Draft label="Reply comment" text={lead.drafts.replyComment} />
-            <Draft label="Direct message" text={lead.drafts.directMessage} />
-            {lead.drafts.coldEmail && (
+            <Draft label="Reply comment" text={drafts.replyComment} />
+            <Draft label="Direct message" text={drafts.directMessage} />
+            {drafts.coldEmail && (
               <div className="space-y-2">
-                <Draft label="Cold email" text={`Subject: ${lead.drafts.coldEmail.subject}\n\n${lead.drafts.coldEmail.body}`} />
+                <Draft label="Cold email" text={`Subject: ${drafts.coldEmail.subject}\n\n${drafts.coldEmail.body}`} />
                 {lead.email && (
                   <div className="flex flex-col gap-1.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -618,7 +685,23 @@ function LeadDetail({ lead }: { lead: Lead }) {
             <p className="text-xs text-muted-foreground">Velosig never posts for you — copy a draft, edit it, and post it yourself.</p>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">No drafts for this lead yet.</p>
+          <div className="space-y-2 rounded-lg border border-dashed px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                No draft yet — this save finished before the writing step.
+              </p>
+              <button
+                type="button"
+                onClick={handleWriteDrafts}
+                disabled={writingDrafts}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                <Sparkles className="size-3" />
+                {writingDrafts ? "Writing draft…" : "Write drafts"}
+              </button>
+            </div>
+            {draftsError && <p className="text-xs text-destructive">{draftsError}</p>}
+          </div>
         )}
 
         {/* Outreach Audit Trail & Activity Timeline */}

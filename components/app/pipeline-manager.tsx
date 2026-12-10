@@ -163,33 +163,33 @@ export function PipelineManager({
 
       {/* Pipeline Funnel Performance Analytics Summary Bar */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+        <div className="app-stat flex items-center gap-3">
           <div className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
             <Send className="size-4" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Total Outreached</p>
-            <p className="text-lg font-bold tracking-tight text-foreground">{summary.totalSent} prospects</p>
+            <p className="text-lg font-medium tracking-[-0.02em] text-foreground">{summary.totalSent} prospects</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+        <div className="app-stat flex items-center gap-3">
           <div className="grid size-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
             <TrendingUp className="size-4" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Inbound Replies</p>
-            <p className="text-lg font-bold tracking-tight text-emerald-500">{summary.totalReplied} responses</p>
+            <p className="text-lg font-medium tracking-[-0.02em] text-emerald-500">{summary.totalReplied} responses</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+        <div className="app-stat flex items-center gap-3">
           <div className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
             <BarChart3 className="size-4" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Average Response Rate</p>
-            <p className="text-lg font-bold tracking-tight text-primary">{summary.avgReplyRate}%</p>
+            <p className="text-lg font-medium tracking-[-0.02em] text-primary">{summary.avgReplyRate}%</p>
           </div>
         </div>
       </div>

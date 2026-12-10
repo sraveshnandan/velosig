@@ -10,6 +10,10 @@ export type SourceResult = {
   author?: string;
   authorUrl?: string;
   postedAt?: string;
+  /** Upvotes / points / likes — used as a weak "real people care" signal. */
+  engagement?: number;
+  /** Number of replies / comments. */
+  commentCount?: number;
 };
 
 /** Per-run state shared by all tools: cache, budgets and the run's abort signal. */
@@ -19,10 +23,27 @@ export type ToolContext = {
   cache: Map<string, Promise<unknown>>;
   webSearches: number;
   maxWebSearches: number;
+  /** Extra result pages fetched this run (pagination), capped by MAX_EXTRA_PAGES. */
+  extraPages: number;
 };
 
+/** Pagination is a recall multiplier, but it costs a request — cap it per run. */
+export const MAX_EXTRA_PAGES = 3;
+
 export function createToolContext(signal?: AbortSignal, maxWebSearches = 12): ToolContext {
-  return { signal, cache: new Map(), webSearches: 0, maxWebSearches };
+  return { signal, cache: new Map(), webSearches: 0, maxWebSearches, extraPages: 0 };
+}
+
+/** True when the run may fetch one more page of results. */
+export function canFetchExtraPage(ctx: ToolContext) {
+  return ctx.extraPages < MAX_EXTRA_PAGES;
+}
+
+/** Claims one extra page of the per-run pagination budget. */
+export function claimExtraPage(ctx: ToolContext) {
+  if (!canFetchExtraPage(ctx)) return false;
+  ctx.extraPages++;
+  return true;
 }
 
 export const BROWSER_UA =

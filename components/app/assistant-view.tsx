@@ -23,6 +23,16 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { AssistantModelOption } from "@/app/api/assistant/models/route";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -75,6 +85,7 @@ type Msg = {
   thinkingStartMs?: number;
   thinkingDurationMs?: number;
   toolSteps?: ToolStep[];
+  notice?: string;
 };
 
 type AssistantEvent =
@@ -85,6 +96,7 @@ type AssistantEvent =
   | { type: "block"; block: UiBlock }
   | { type: "text_delta"; text: string }
   | { type: "text"; text: string }
+  | { type: "notice"; text: string }
   | { type: "error"; error: string }
   | { type: "done" };
 
@@ -139,10 +151,29 @@ export function AssistantView({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [modelOptions, setModelOptions] = useState<AssistantModelOption[]>([
+    { id: "auto", label: "Auto (Best available)", providerLabel: "Velosig Routing", source: "auto" },
+  ]);
+  const [selectedModelId, setSelectedModelId] = useState<string>(() => {
+    if (typeof window === "undefined") return "auto";
+    return window.localStorage.getItem("velosig_assistant_model") || "auto";
+  });
 
   useEffect(() => {
     if (initialConversations[0]) void load(initialConversations[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/assistant/models")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { options?: AssistantModelOption[] } | null) => {
+        if (d?.options?.length) {
+          setModelOptions(d.options);
+          setSelectedModelId((cur) => (d.options!.some((o) => o.id === cur) ? cur : "auto"));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   async function load(id: string) {
@@ -224,6 +255,8 @@ export function AssistantView({
         content: evt.text,
         thinkingDurationMs: m.thinkingDurationMs ?? (m.thinkingStartMs ? Date.now() - m.thinkingStartMs : undefined),
       }));
+    } else if (evt.type === "notice") {
+      updateAssistant((m) => ({ ...m, notice: evt.text }));
     } else if (evt.type === "error") {
       updateAssistant((m) => ({ ...m, content: m.content || `Error: ${evt.error}` }));
     }
@@ -240,11 +273,16 @@ export function AssistantView({
       { role: "assistant", content: "", blocks: [] },
     ]);
 
+    const chosenOpt = modelOptions.find((o) => o.id === selectedModelId);
+    const modelSelection = chosenOpt
+      ? { source: chosenOpt.source, provider: chosenOpt.provider, model: chosenOpt.model }
+      : undefined;
+
     try {
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ conversationId: activeId, message: text }),
+        body: JSON.stringify({ conversationId: activeId, message: text, modelSelection }),
       });
       if (!res.ok || !res.body) throw new Error(`Request failed (${res.status})`);
 
@@ -394,6 +432,54 @@ export function AssistantView({
           </div>
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
+            <Select
+              value={selectedModelId}
+              onValueChange={(val) => {
+                if (!val) return;
+                setSelectedModelId(val);
+                if (typeof window !== "undefined") window.localStorage.setItem("velosig_assistant_model", val);
+              }}
+            >
+              <SelectTrigger className="h-8 w-44 rounded-full text-xs sm:w-52" aria-label="Select AI model">
+                <SelectValue placeholder="Auto (Best available)" />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectGroup>
+                  <SelectLabel>Routing</SelectLabel>
+                  {modelOptions
+                    .filter((o) => o.source === "auto")
+                    .map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                </SelectGroup>
+                {modelOptions.some((o) => o.source === "byok") && (
+                  <SelectGroup>
+                    <SelectLabel>Your Keys (BYOK)</SelectLabel>
+                    {modelOptions
+                      .filter((o) => o.source === "byok")
+                      .map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {o.providerLabel.replace(" (Your key)", "")} · {o.label}
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                )}
+                {modelOptions.some((o) => o.source === "platform") && (
+                  <SelectGroup>
+                    <SelectLabel>Platform Models</SelectLabel>
+                    {modelOptions
+                      .filter((o) => o.source === "platform")
+                      .map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {o.providerLabel.replace("Platform · ", "")} · {o.label}
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
             <Button variant="outline" size="sm" onClick={newChat} className="hidden rounded-full sm:inline-flex">
               <Plus className="size-3.5" /> New chat
             </Button>
@@ -548,6 +634,12 @@ export function AssistantView({
                             {m.blocks.map((b, bi) => (
                               <AssistantBlock key={bi} block={b} />
                             ))}
+
+                            {m.notice && (
+                              <p className="mb-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+                                {m.notice}
+                              </p>
+                            )}
 
                             {m.content && (
                               <Bubble variant="outline" align="start" className="max-w-full">

@@ -4,17 +4,20 @@ import { cn } from "@/lib/utils";
 export function PageHeader({
   title,
   description,
+  eyebrow,
   children,
 }: {
   title: string;
   description?: string;
+  eyebrow?: string;
   children?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-medium tracking-[-0.04em] sm:text-[2rem]">{title}</h1>
-        {description && <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">{description}</p>}
+      <div className="min-w-0">
+        {eyebrow && <span className="app-eyebrow mb-3">{eyebrow}</span>}
+        <h1 className="text-3xl font-medium leading-[1.05] tracking-[-0.045em] sm:text-[2.5rem]">{title}</h1>
+        {description && <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {children && <div className="flex gap-2">{children}</div>}
     </div>
@@ -32,8 +35,12 @@ export function Section({
   children?: React.ReactNode;
 }) {
   return (
-    <section className={cn("app-panel", className)}>
-      {title && <h2 className="border-b border-border/60 px-5 py-4 text-sm font-medium tracking-[-0.01em] text-foreground/90">{title}</h2>}
+    <section className={cn("app-panel overflow-hidden", className)}>
+      {title && (
+        <h2 className="border-b border-border px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          {title}
+        </h2>
+      )}
       {children}
     </section>
   );
