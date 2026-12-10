@@ -35,11 +35,13 @@ import {
 } from "@/lib/ai/tools";
 import type { ByokEnrichmentKeys } from "@/lib/ai/tools/find-email";
 import { clip, hostOf, isLoginWalled, limiter } from "@/lib/ai/tools/shared";
+import { describeSignal, scoreCandidate, signalTag, type SignalScore } from "@/lib/ai/signals";
 import {
   HOT_SCORE,
   MAX_LEAD_AGE_DAYS,
   MIN_INTENT,
   RUN_BUDGET_MS,
+  SCOPE_GUIDANCE,
   recencyRule,
   businessBrief,
   createReporter,
@@ -136,7 +138,7 @@ const draftBatchSchema = z.object({ drafts: z.array(z.unknown()) });
 
 /* ---------- Helpers ---------- */
 
-type Candidate = SourceResult & { key: string };
+type Candidate = SourceResult & { key: string; signal: SignalScore };
 
 type SavedLead = {
   id: string;
@@ -157,29 +159,6 @@ function parseDate(v?: string | null) {
   const t = Date.parse(v);
   return Number.isNaN(t) || t > Date.now() + DAY_MS ? null : new Date(t);
 }
-
-const SCOPE_GUIDANCE: Record<SearchScope, { plan: string; qualify: string; draft: string }> = {
-  all: {
-    plan: "Cover the best-fit audience from the business profile across individuals, startups, and companies.",
-    qualify: "Score fitScore based on how well the author matches the business's target audience and buyer roles.",
-    draft: "Match the tone of the poster (casual for solo creators, ROI-focused for founders/teams).",
-  },
-  individual: {
-    plan: "TARGET SEGMENT: INDIVIDUALS (solo users, creators, consumers, freelancers). Prioritize Reddit, Bluesky, and web/X queries using personal-use, solo-workflow, and 'alternative to <tool>' phrasing.",
-    qualify: "TARGET SEGMENT: INDIVIDUALS. Do NOT penalize posts for lacking a company name, domain, or job title. Score fitScore on personal need, urgency, and solo/prosumer fit. Reject corporate RFP/procurement posts.",
-    draft: "TARGET SEGMENT: INDIVIDUALS. Keep outreach casual, helpful, and friction-free (self-serve / quick-try CTA rather than enterprise sales calls).",
-  },
-  company: {
-    plan: "TARGET SEGMENT: COMPANIES (SMBs, startups, agencies, 2-200 person teams). Prioritize LinkedIn posts/profiles, Reddit (r/SaaS, r/Entrepreneur, r/smallbusiness), Hacker News, and web queries about team workflows, hiring, and ROI.",
-    qualify: "TARGET SEGMENT: COMPANIES (SMBs & startups). Reward founders, owners, operators, and team-level workflow pain. Down-rank purely hobbyist/personal posts unless they indicate a business.",
-    draft: "TARGET SEGMENT: COMPANIES. Focus on practical outcomes, saving team time, and fast ROI.",
-  },
-  enterprise: {
-    plan: "TARGET SEGMENT: ENTERPRISE (mid-market & large organizations, 200+ employees). Prioritize LinkedIn, Hacker News, GitHub orgs, and web queries around scale bottlenecks, security/compliance (SOC2, SSO, audit), vendor evaluation, and leadership (VP, Director, CTO, Head of).",
-    qualify: "TARGET SEGMENT: ENTERPRISE. Heavily reward identifiable company, companyDomain, and senior decision-maker roles (VP, Director, Head, C-level) or multi-team/compliance intent. Reject or score low on solo/hobbyist/consumer posts.",
-    draft: "TARGET SEGMENT: ENTERPRISE. Write concise, executive, consultative outreach focused on reliability, security, and measurable org-wide impact.",
-  },
-};
 
 /** Deterministic plan used when the model's plan is unavailable. */
 function fallbackPlan(b: Business, scope: SearchScope): LeadQuery[] {
@@ -217,6 +196,12 @@ function fallbackPlan(b: Business, scope: SearchScope): LeadQuery[] {
     });
   }
   if (!out.length) out.push({ query: `recommend a tool for ${industry}`, platform: "web", site: "linkedin.com/posts" });
+  const monitors = (Array.isArray(b.competitorMonitors) ? b.competitorMonitors : []).filter((m) => m.enabled);
+  for (const m of monitors.slice(0, 3)) {
+    if (m.platform === "linkedin") out.unshift({ query: m.name, platform: "web", site: "linkedin.com/posts" });
+    else if (m.platform === "x") out.unshift({ query: m.name, platform: "web", site: "x.com" });
+    else out.unshift({ query: `${m.name} alternative`, platform: "reddit" });
+  }
   return out.slice(0, 12);
 }
 
@@ -402,8 +387,15 @@ async function agentPipeline(run: LeadRun, business: Business, { report, state, 
   const brief = businessBrief(business);
   const candidateTarget = Math.max(30, leadCap * 3);
   const ownHost = hostOf(business.website);
-  const competitorSlugs = business.competitors
-    .map((c) => c.toLowerCase().replace(/[^a-z0-9]/g, ""))
+  const activeMonitors = (Array.isArray(business.competitorMonitors) ? business.competitorMonitors : []).filter((m) => m.enabled);
+  const competitorTerms = [
+    ...business.competitors,
+    ...activeMonitors.map((m) => m.name),
+  ]
+    .map((c) => c.trim().toLowerCase())
+    .filter((c) => c.length >= 3);
+  const competitorSlugs = competitorTerms
+    .map((c) => c.replace(/[^a-z0-9]/g, ""))
     .filter((s) => s.length >= 4);
 
   // Leads we already have for this business (earlier runs) — never re-qualify them.
@@ -456,7 +448,7 @@ Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernew
     for (const r of results) {
       const key = normalizeUrl(r.url);
       if (!key || pool.has(key)) continue;
-      pool.set(key, { ...r, key });
+      pool.set(key, { ...r, key, signal: scoreCandidate(r) });
       added++;
     }
     return added;
@@ -473,6 +465,8 @@ Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernew
         hit.text = clip(page.text, 4000);
         hit.author ??= page.author;
         hit.postedAt ??= page.postedAt;
+        // The full page can reveal the real event (a launch, a complaint) — rescore it.
+        hit.signal = scoreCandidate(hit);
       }
     } else {
       addResults(results);
@@ -514,6 +508,7 @@ Rules:
 - If a query returns nothing useful, try a shorter or rephrased version, or a relevant subreddit.
 - Use fetch_page only for a few promising threads whose snippet is too short to judge (never linkedin/instagram/x).
 - Before each set of tool calls, write ONE short present-tense sentence (max 15 words) saying what you are doing, e.g. "Checking r/SaaS for founders tired of manual prospecting".
+- Search at least TWO different platforms before you finish — one platform alone gives a biased pool.
 - Call finish_search when you have about ${candidateTarget} candidates or have covered the plan.
 Public data only: never log in anywhere and never post anything.`,
       },
@@ -523,7 +518,13 @@ Public data only: never log in anywhere and never post anything.`,
       },
     ];
 
-    for (let turn = 0; turn < MAX_SEARCH_TURNS && before("search") && pool.size < candidateTarget; turn++) {
+    // A single platform can fill the pool on its own now that pages are bigger, which
+    // would bias every later decision. Keep going until two platforms are covered.
+    const platformsCovered = () => new Set([...pool.values()].map((c) => c.platform)).size;
+    let finishDeferred = false;
+
+    for (let turn = 0; turn < MAX_SEARCH_TURNS && before("search"); turn++) {
+      if (pool.size >= candidateTarget && platformsCovered() >= 2) break;
       const params: ChatCompletionCreateParamsNonStreaming = {
         model,
         messages,
@@ -537,7 +538,11 @@ Public data only: never log in anywhere and never post anything.`,
       if (!message) break;
 
       const calls = (message.tool_calls ?? []).filter((c) => c.type === "function");
-      if (!calls.length || calls.some((c) => c.function.name === "finish_search")) break;
+      if (!calls.length) break;
+      const wantsFinish = calls.some((c) => c.function.name === "finish_search");
+      // Give the agent one extra turn to cover a second platform before it may stop.
+      if (wantsFinish && (platformsCovered() >= 2 || finishDeferred)) break;
+      if (wantsFinish) finishDeferred = true;
       messages.push(message as ChatCompletionMessageParam);
 
       const note = message.content?.trim().split("\n")[0];
@@ -589,27 +594,51 @@ Public data only: never log in anywhere and never post anything.`,
       })
     );
   }
-  await report({ sources: [...sources], progress: 42, thinking: `Found ${pool.size} posts — filtering out noise` });
+  const signalBreakdown = new Map<string, number>();
+  for (const c of pool.values()) {
+    if (c.signal.type === "generic") continue;
+    signalBreakdown.set(c.signal.type, (signalBreakdown.get(c.signal.type) ?? 0) + 1);
+  }
+  const topSignals = [...signalBreakdown.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  await report({
+    sources: [...sources],
+    progress: 42,
+    thinking: topSignals.length
+      ? `Found ${pool.size} posts — ${topSignals.map(([type, n]) => `${n} ${type.replace("_", " ")}`).join(", ")}`
+      : `Found ${pool.size} posts — filtering out noise`,
+  });
 
   /* 3. Pre-filter + enrich ------------------------------------------------------------------ */
-  // Leads must be from the last month.
-  const windowStart = Date.now() - MAX_LEAD_AGE_DAYS * DAY_MS;
-  const recent = Date.now() - 7 * DAY_MS;
+  // Deterministic noise filter + signal-aware pre-ranker (0 extra LLM tokens).
+  const NOISE_HOSTS = ["greenhouse.io", "lever.co", "indeed.com", "myworkdayjobs.com", "glassdoor.com", "ziprecruiter.com"];
+  const NOISE_TITLE_RE = /^(?:top|best)\s+\d+\b|\b(?:top|best)\s+\d+\s+(?:tools|apps|software|alternatives|platforms)\b/i;
+
+  const isNoiseCandidate = (c: Candidate) => {
+    const host = hostOf(c.url);
+    if (NOISE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+    if (c.platform === "web" && NOISE_TITLE_RE.test(c.title)) return true;
+    return false;
+  };
+
+  // Apollo ranks *dated events about entities*, not posts. `c.signal` is the same idea:
+  // a typed event (release, funding, exec_hire, public pain, ...) with an age, scored
+  // from signal strength, recency decay, engagement and platform — all deterministic.
+  const intentPreScore = (c: Candidate) => c.signal.score;
+
+  // Leads must be from the last month (with 60d adaptive fallback if yield is below minimum).
+  let windowStart = Date.now() - MAX_LEAD_AGE_DAYS * DAY_MS;
   const candidates = [...pool.values()]
     .filter((c) => {
       if (seenPosts.has(c.key)) return false;
       const host = hostOf(c.url);
       if (ownHost && (host === ownHost || host.endsWith(`.${ownHost}`))) return false; // own posts
       if (competitorSlugs.some((s) => host.replace(/[^a-z0-9]/g, "").includes(s))) return false; // competitor marketing
+      if (isNoiseCandidate(c)) return false;
       const posted = parseDate(c.postedAt);
       if (posted && posted.getTime() < windowStart) return false;
       return (c.title + c.text).trim().length > 20;
     })
-    .sort((a, b) => {
-      const ra = (parseDate(a.postedAt)?.getTime() ?? 0) >= recent ? 0 : 1;
-      const rb = (parseDate(b.postedAt)?.getTime() ?? 0) >= recent ? 0 : 1;
-      return ra - rb || PLATFORM_PRIORITY[a.platform] - PLATFORM_PRIORITY[b.platform];
-    })
+    .sort((a, b) => intentPreScore(b) - intentPreScore(a) || PLATFORM_PRIORITY[a.platform] - PLATFORM_PRIORITY[b.platform])
     .slice(0, candidateTarget);
 
   /* 4. Qualify (batches) + save immediately ------------------------------------------------- */
@@ -626,6 +655,7 @@ Public data only: never log in anywhere and never post anything.`,
   const qualifySystem = `You qualify sales leads for the business below from public posts. For EACH post decide if its author is a real potential buyer.
 Reject (isLead=false): posts by the business itself, competitor or vendor marketing, spam/self-promotion, link roundups, job seekers or people offering services, posts older than ${MAX_LEAD_AGE_DAYS} days, and posts with no clear need.
 ${recencyRule()}
+Each post carries a pre-computed signal (release, funding, exec_hire, public pain, ...) and its age. Use it as context, but trust the text. A dated event — a launch, a funding round, a new exec, a hiring push — is a buying moment for the company that announced it, so such posts CAN be leads even though they read like announcements. Judge the author and their company, not the tone.
 Prefer the most recent posts where the author clearly needs a solution like this.
 intentScore (0-100, e.g. 85 — NOT 0-10): how clearly the author is looking for / about to buy a solution. fitScore (0-100): how well they match the target audience and buyer roles.
 ${scopeGuide.qualify}
@@ -660,6 +690,8 @@ ${brief}`;
           title: clip(c.title, 200),
           author: c.author ?? null,
           postedAt: c.postedAt ?? null,
+          signal: describeSignal(c.signal, c.postedAt) || "none",
+          signalScore: c.signal.score,
           text: clip(c.text, 1800),
         })
       )
@@ -696,6 +728,11 @@ ${brief}`;
       reserved++;
       const companyDomain = cleanDomain(q.companyDomain);
       const total = Math.round(q.intentScore * 0.6 + q.fitScore * 0.4);
+      const hay = `${c.url} ${c.title} ${c.text} ${q.reason}`.toLowerCase();
+      const isCompetitorEngager = competitorTerms.some((term) => hay.includes(term));
+      // The "why now" survives the run on the existing tags column: no schema change.
+      const signal = signalTag(c.signal);
+      const leadTags = [...(isCompetitorEngager ? ["competitor-engager"] : []), ...(signal ? [signal] : [])];
       const [row] = await db
         .insert(leads)
         .values({
@@ -717,6 +754,7 @@ ${brief}`;
           score: total,
           reason: q.reason,
           searchScope: scope,
+          tags: leadTags,
           source: "web",
         })
         .onConflictDoNothing()
@@ -780,6 +818,36 @@ ${brief}`;
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
     offset += wave.length;
+  }
+
+  // Adaptive broadening pass (only when yield < minTarget and time remains — 0 extra LLM planning calls).
+  const minTarget = Math.min(leadCap, 3);
+  if (saved.length < minTarget && before("qualify")) {
+    const usedKeys = new Set(candidates.map((c) => c.key));
+    windowStart = Date.now() - 60 * DAY_MS;
+    if (pool.size < 12) {
+      const broadQuery = business.keywords[0] || business.industry || business.name;
+      await Promise.all([
+        runTool("reddit_search", { query: broadQuery }),
+        runTool("hn_search", { query: broadQuery }),
+      ]);
+    }
+    const extraCandidates = [...pool.values()]
+      .filter((c) => {
+        if (usedKeys.has(c.key) || seenPosts.has(c.key)) return false;
+        const host = hostOf(c.url);
+        if (ownHost && (host === ownHost || host.endsWith(`.${ownHost}`))) return false;
+        if (isNoiseCandidate(c)) return false;
+        const posted = parseDate(c.postedAt);
+        if (posted && posted.getTime() < windowStart) return false;
+        return (c.title + c.text).trim().length > 20;
+      })
+      .sort((a, b) => intentPreScore(b) - intentPreScore(a))
+      .slice(0, Math.min(10, (minTarget - saved.length) * 3));
+
+    for (let i = 0; i < extraCandidates.length && saved.length < minTarget && before("qualify"); i += 5) {
+      await qualify(extraCandidates.slice(i, i + 5));
+    }
   }
 
   if (!saved.length && !qualifyOk && geminiError && (candidates.length || !searchCompleted)) throw geminiError;

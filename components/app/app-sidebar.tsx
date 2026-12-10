@@ -16,6 +16,7 @@ import {
   Menu,
   Plug,
   Radar,
+  Shield,
   Sparkles,
   Users,
   X,
@@ -38,14 +39,20 @@ const nav = [
   { href: "/connect", label: "Connect socials", icon: Plug },
 ];
 
+const adminNav = [
+  { href: "/admin", label: "Admin", icon: Shield },
+];
+
 export function AppSidebar({
   user,
   businesses,
   activeBusinessId,
+  isAdmin,
 }: {
   user: { name: string | null; email: string };
   businesses: SwitcherBusiness[];
   activeBusinessId: string | null;
+  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const { usage, resetCountdown } = useLeadRun();
@@ -79,7 +86,7 @@ export function AppSidebar({
   return (
     <>
       {/* Mobile Top Header (Screens < 768px) */}
-      <header       className="sticky top-0 z-40 flex items-center justify-between border-b border-border/80 bg-background/90 px-4 py-3 backdrop-blur-xl md:hidden">
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-sidebar-border bg-sidebar/90 px-4 py-3 text-sidebar-foreground backdrop-blur-xl md:hidden">
         <Link href="/dashboard" className="flex items-center gap-2">
           <div className="relative grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Radar className="size-4" />
@@ -115,11 +122,26 @@ export function AppSidebar({
                 onClick={() => setMobileOpen(false)}
                 aria-current={pathname === href ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                  pathname === href && "bg-sidebar-accent font-medium text-foreground"
+                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
                 )}
               >
-                <Icon className="size-4" />
+                <Icon className={cn("size-4", pathname === href && "text-primary")} />
+                {label}
+              </Link>
+            ))}
+            {isAdmin && adminNav.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMobileOpen(false)}
+                aria-current={pathname === href ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+                )}
+              >
+                <Icon className={cn("size-4", pathname === href && "text-primary")} />
                 {label}
               </Link>
             ))}
@@ -165,7 +187,7 @@ export function AppSidebar({
       {/* Desktop Sticky Collapsible Sidebar (Screens >= 768px) */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border/80 bg-sidebar p-3 transition-all duration-200 ease-in-out md:flex",
+          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground transition-all duration-200 ease-in-out md:flex",
           collapsed ? "w-16 items-center" : "w-56"
         )}
       >
@@ -205,12 +227,31 @@ export function AppSidebar({
                 title={collapsed ? label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center rounded-md text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+                  "flex items-center rounded-xl text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
                   collapsed ? "size-10 justify-center" : "gap-3 px-3 py-2",
-                  active && "bg-sidebar-accent font-medium text-foreground"
+                  active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
                 )}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
+                {!collapsed && <span className="truncate">{label}</span>}
+              </Link>
+            );
+          })}
+          {isAdmin && adminNav.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href;
+            return (
+              <Link
+                key={href}
+                href={href}
+                title={collapsed ? label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center rounded-xl text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+                  collapsed ? "size-10 justify-center" : "gap-3 px-3 py-2",
+                  active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+                )}
+              >
+                <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
                 {!collapsed && <span className="truncate">{label}</span>}
               </Link>
             );

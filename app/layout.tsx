@@ -6,9 +6,30 @@ import { ThemeProvider } from "@/components/app/theme-provider";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://velosig.vercel.app";
+
 export const metadata: Metadata = {
-  title: "Velosig — Autonomous AI Intent & Lead Operations",
-  description: "Your AI agent that understands your business, detects live buying intent across social & web, and automates 90/10 outreach.",
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "Velosig — Autonomous AI Intent & Lead Operations",
+    template: "%s · Velosig",
+  },
+  description:
+    "Your AI agent that understands your business, detects live buying intent across social & web, and drafts 90/10 human-approved outreach.",
+  openGraph: {
+    type: "website",
+    siteName: "Velosig",
+    title: "Velosig — Autonomous AI Intent & Lead Operations",
+    description:
+      "Detect live buying intent across Reddit, X, Hacker News, GitHub & competitor posts—with zero auto-spam.",
+    url: APP_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Velosig — Autonomous AI Intent & Lead Operations",
+    description:
+      "Detect live buying intent across Reddit, X, Hacker News, GitHub & competitor posts—with zero auto-spam.",
+  },
 };
 
 export default function RootLayout({

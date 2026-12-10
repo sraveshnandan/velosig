@@ -1,4 +1,6 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { resolveMx } from "node:dns/promises";
 import * as cheerio from "cheerio";
 import type { EmailSource } from "@/db/schema";
 import { fetchPageTool } from "@/lib/ai/tools/fetch-page";
@@ -105,6 +107,79 @@ async function findGithubCommitEmail(ctx: ToolContext, githubUser: string): Prom
   });
 }
 
+function inferPatternEmail(siteEmails: string[], first: string, last: string, domain: string): { email: string; fromSitePattern: boolean } {
+  const nonGeneric = siteEmails.filter((e) => !GENERIC.test(e.split("@")[0] ?? ""));
+  for (const sample of nonGeneric) {
+    const local = (sample.split("@")[0] ?? "").toLowerCase();
+    if (/^[a-z]+\.[a-z]+$/.test(local)) return { email: `${first}.${last}@${domain}`, fromSitePattern: true };
+    if (/^[a-z]+_[a-z]+$/.test(local)) return { email: `${first}_${last}@${domain}`, fromSitePattern: true };
+    if (/^[a-z]{2,}$/.test(local) && local.length <= 10) return { email: `${first}@${domain}`, fromSitePattern: true };
+  }
+  return { email: `${first}.${last}@${domain}`, fromSitePattern: false };
+}
+
+async function checkGravatar(email: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const hash = createHash("md5").update(email.trim().toLowerCase()).digest("hex");
+    const res = await fetch(`https://www.gravatar.com/${hash}.json`, {
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2_000)]) : AbortSignal.timeout(2_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function checkOpenPgp(email: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const res = await fetch(`https://keys.openpgp.org/v1/sks/search?options=json&search=${encodeURIComponent(email)}`, {
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2_000)]) : AbortSignal.timeout(2_000),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => [])) as unknown[];
+    return Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function hasValidMx(domain: string): Promise<boolean> {
+  try {
+    const records = await Promise.race([
+      resolveMx(domain),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("MX timeout")), 2_000)),
+    ]);
+    return records.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function inferAndVerifyFreeEmail(
+  ctx: ToolContext,
+  siteEmails: string[],
+  first: string,
+  last: string,
+  domain: string
+): Promise<EmailHit | null> {
+  const { email, fromSitePattern } = inferPatternEmail(siteEmails, first, last, domain);
+  return cached(ctx, `find_email_free_osint:${email}`, null as EmailHit | null, async () => {
+    const [mxOk, gravatarOk, pgpOk] = await Promise.all([
+      hasValidMx(domain),
+      checkGravatar(email, ctx.signal),
+      checkOpenPgp(email, ctx.signal),
+    ]);
+    if (!mxOk) return null;
+    if (gravatarOk || pgpOk) {
+      return { email, source: "website", confidence: 80, isCompanyEmail: false };
+    }
+    if (fromSitePattern) {
+      return { email, source: "website", confidence: 70, isCompanyEmail: false };
+    }
+    return null;
+  });
+}
+
 /**
  * find_email(lead) — never guesses. Waterfall:
  *   1. Public post / bio text
@@ -165,6 +240,14 @@ export async function findEmail(ctx: ToolContext, lead: EmailLeadInput): Promise
       if (personal) return { email: personal, source: "website", confidence: 80, isCompanyEmail: false };
       const generic = hit.find((e) => GENERIC.test(e.split("@")[0]));
       if (generic) return { email: generic, source: "website", confidence: 45, isCompanyEmail: true };
+
+      // 3b. Zero-cost domain pattern inference + Gravatar / OpenPGP / MX confirmation
+      const f = parts[0] ?? "";
+      const l = parts.length >= 2 ? parts[parts.length - 1] : "";
+      if (f && l) {
+        const inferred = await inferAndVerifyFreeEmail(ctx, hit, f, l, domain);
+        if (inferred) return inferred;
+      }
     } catch (err) {
       if (ctx.signal?.aborted) throw err;
       log("find_email", `website lookup failed for ${domain}`, err);

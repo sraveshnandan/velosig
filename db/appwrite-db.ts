@@ -479,10 +479,17 @@ class SelectBuilder {
       rowMaps = rowMaps.filter((rm) => evalPredicate(this.whereSql!, rm));
     }
 
-    // Check if fields contain aggregate count()
-    const hasAgg =
-      this.groupExprs.length > 0 ||
-      (this.fields && Object.values(this.fields).some((f) => typeof f === "object" && f !== null && !("table" in f && "name" in f)));
+    // Check if fields contain aggregate count(). A nested table selection (e.g. `{ run: leadRuns }`)
+    // is a plain field, not an aggregate — treating it as one made empty results return `[{ run: null }]`.
+    const isAggExpr = (f: unknown) =>
+      Boolean(
+        f &&
+          typeof f === "object" &&
+          !isTable(f) &&
+          !("table" in f && "name" in f) &&
+          ("queryChunks" in f || "toQuery" in f)
+      );
+    const hasAgg = this.groupExprs.length > 0 || Boolean(this.fields && Object.values(this.fields).some(isAggExpr));
 
     if (hasAgg && this.fields) {
       if (this.groupExprs.length === 0) {
@@ -550,6 +557,12 @@ class SelectBuilder {
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
   ) {
     return this.execute().then(onfulfilled, onrejected);
+  }
+  catch<TResult = never>(onrejected?: ((reason: unknown) => TResult | PromiseLike<TResult>) | null): Promise<unknown[] | TResult> {
+    return this.execute().catch(onrejected);
+  }
+  finally(onfinally?: (() => void) | null): Promise<unknown[]> {
+    return this.execute().finally(onfinally);
   }
 }
 
@@ -672,6 +685,12 @@ class InsertBuilder {
   ) {
     return this.execute().then(onfulfilled, onrejected);
   }
+  catch<TResult = never>(onrejected?: ((reason: unknown) => TResult | PromiseLike<TResult>) | null): Promise<unknown[] | TResult> {
+    return this.execute().catch(onrejected);
+  }
+  finally(onfinally?: (() => void) | null): Promise<unknown[]> {
+    return this.execute().finally(onfinally);
+  }
 }
 
 class UpdateBuilder {
@@ -737,6 +756,12 @@ class UpdateBuilder {
   ) {
     return this.execute().then(onfulfilled, onrejected);
   }
+  catch<TResult = never>(onrejected?: ((reason: unknown) => TResult | PromiseLike<TResult>) | null): Promise<unknown[] | TResult> {
+    return this.execute().catch(onrejected);
+  }
+  finally(onfinally?: (() => void) | null): Promise<unknown[]> {
+    return this.execute().finally(onfinally);
+  }
 }
 
 class DeleteBuilder {
@@ -773,6 +798,12 @@ class DeleteBuilder {
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
   ) {
     return this.execute().then(onfulfilled, onrejected);
+  }
+  catch<TResult = never>(onrejected?: ((reason: unknown) => TResult | PromiseLike<TResult>) | null): Promise<unknown[] | TResult> {
+    return this.execute().catch(onrejected);
+  }
+  finally(onfinally?: (() => void) | null): Promise<unknown[]> {
+    return this.execute().finally(onfinally);
   }
 }
 

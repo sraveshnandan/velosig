@@ -1,6 +1,6 @@
 import "server-only";
 import { and, count, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
-import { db, leadRuns, users, type User } from "@/db";
+import { db, leadRuns, proRequests, users, type User } from "@/db";
 
 export const PLANS = {
   free: { name: "Free", runsPerDay: 2, leadsPerRun: 5, activeSchedules: 0 },
@@ -102,4 +102,14 @@ export function quotaMessage(usage: Usage) {
   const time = hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
   const upgrade = usage.plan === "free" ? ` Upgrade to Pro for ${PLANS.pro.runsPerDay} a day.` : "";
   return `You've used ${usage.runsUsed} of ${usage.runsLimit} ${usage.plan} searches today. Resets in ${time}.${upgrade}`;
+}
+
+/** Whether the user has already submitted a Pro access request. */
+export async function hasRequestedProAccess(userId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: proRequests.id })
+    .from(proRequests)
+    .where(eq(proRequests.userId, userId))
+    .limit(1);
+  return Boolean(row);
 }

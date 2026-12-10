@@ -320,7 +320,9 @@ export const MARKETPLACE_PLUGINS: PluginDef[] = [
       logo: GroqLogo,
       description: "Run the assistant and lead agent through Groq's OpenAI-compatible API.",
       keyUrl: "https://console.groq.com/keys",
-      models: ["llama-3.3-70b-versatile"],
+      // Chat + tool-calling models only. Groq's catalog also contains moderation ("safeguard",
+      // "prompt-guard"), speech and embedding models that can never answer a chat turn.
+      models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
     },
     {
       provider: "openrouter",
@@ -339,12 +341,12 @@ export const MARKETPLACE_PLUGINS: PluginDef[] = [
     badge: "Your key · your model",
     fields: [
       { key: "apiKey", label: "API Key", placeholder: "Paste your provider API key", type: "password", required: true, helpText: "The key is encrypted before it is saved and is never shown again." },
-      { key: "model", label: "Model ID", placeholder: "Choose a model below or enter its exact ID", required: true, suggestions: provider.models, helpText: "Model IDs are provider-specific. You can load the account's model list or enter an ID manually." },
+      { key: "model", label: "Model ID", placeholder: "Choose a model below or enter its exact ID", required: true, suggestions: provider.models, helpText: "Pick a chat model with tool calling — moderation, speech and embedding models cannot answer. The assistant needs a model with at least an 8K context window." },
     ],
     connectionSteps: [
       `Create or copy an API key from ${provider.name} settings: ${provider.keyUrl}`,
       "Paste the key and select or enter the model ID enabled for that account.",
-      "Click Load Models to fetch the provider's available model IDs, then Test Connection.",
+      "Click Load Models to fetch the account's chat models, then Test Connection.",
       "Save the connection. It will be used first for chat and lead generation; Scout falls back to platform models if it is unavailable.",
     ],
   })),
@@ -379,7 +381,7 @@ export function MarketplaceView({
             Connect a model with your own API key, then plug it into Scout&apos;s assistant and lead agent.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-secondary/30 p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-secondary/30 p-1 text-xs">
           {[
             { id: "all", label: "All Plugins" },
             { id: "ai", label: "AI Models (BYOK)" },
@@ -392,7 +394,7 @@ export function MarketplaceView({
               key={cat.id}
               type="button"
               onClick={() => setFilter(cat.id)}
-              className={`rounded-md px-3 py-1 font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-medium transition-colors ${
                 filter === cat.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -412,7 +414,7 @@ export function MarketplaceView({
           return (
             <div
               key={plugin.provider}
-              className="flex flex-col justify-between rounded-xl border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-sm"
+              className="app-panel flex flex-col justify-between p-5 transition-colors hover:border-primary/40"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -435,7 +437,7 @@ export function MarketplaceView({
                 </div>
 
                 <div>
-                  <h3 className="font-semibold text-foreground">{plugin.name}</h3>
+                  <h3 className="font-medium tracking-[-0.01em] text-foreground">{plugin.name}</h3>
                   <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{plugin.description}</p>
                 </div>
 
@@ -528,6 +530,7 @@ function PluginModal({
   const [testing, setTesting] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelOptions, setModelOptions] = useState<string[]>(plugin.fields.find((f) => f.key === "model")?.suggestions ?? []);
+  const [modelDetails, setModelDetails] = useState<Record<string, { id: string; contextWindow?: number }>>({});
   const [showInstructions, setShowInstructions] = useState(true);
 
   const LogoComponent = plugin.logo;
@@ -550,7 +553,11 @@ function PluginModal({
         return;
       }
 
-      toast.add({ type: "success", title: `${plugin.name} connected successfully!` });
+      if (res.warning) {
+        toast.add({ type: "warning", title: res.warning });
+      } else {
+        toast.add({ type: "success", title: `${plugin.name} connected successfully!` });
+      }
       onSaved();
     } catch (err) {
       toast.add({ type: "error", title: (err as Error).message });
@@ -584,6 +591,7 @@ function PluginModal({
         return;
       }
       setModelOptions(result.models);
+      setModelDetails(Object.fromEntries((result.details ?? []).map((d) => [d.id, d])));
       if (!result.models.includes(formData.model)) setFormData((previous) => ({ ...previous, model: result.models![0] }));
       toast.add({ type: "success", title: `Loaded ${result.models.length} model IDs` });
     } catch (err) {
@@ -661,7 +669,15 @@ function PluginModal({
                 placeholder={existing && /key|secret|token|password/i.test(f.key) ? "Saved securely — leave blank to keep current" : f.placeholder}
                 className="w-full rounded-md border bg-background px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-primary"
               />
-              {f.suggestions && <datalist id={`models-${plugin.provider}`}>{modelOptions.map((model) => <option key={model} value={model} />)}</datalist>}
+              {f.suggestions && (
+                <datalist id={`models-${plugin.provider}`}>
+                  {modelOptions.map((model) => (
+                    <option key={model} value={model}>
+                      {modelDetails[model]?.contextWindow ? `${modelDetails[model].contextWindow.toLocaleString()} token context` : model}
+                    </option>
+                  ))}
+                </datalist>
+              )}
               {f.helpText && <p className="text-[11px] text-muted-foreground">{f.helpText}</p>}
               {f.key === "model" && plugin.category === "ai" && (
                 <button type="button" onClick={handleLoadModels} disabled={loadingModels || saving} className="text-[11px] font-medium text-primary hover:underline disabled:opacity-50">

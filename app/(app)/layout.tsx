@@ -4,6 +4,7 @@ import { LeadRunProvider } from "@/components/app/lead-run-provider";
 import { getUsage } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/auth";
 import { faviconUrl, getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
+import { isAdminEmail } from "@/lib/admin";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -13,6 +14,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [{ businesses, activeId }, usage] = dbUser
     ? await Promise.all([getBusinessSwitcherData(dbUser.id), getUsage(dbUser.id)])
     : [{ businesses: [], activeId: null }, null];
+
+  const isAdmin = isAdminEmail(user.email);
 
   return (
     // The provider polls the active business's latest lead run and shows the floating status
@@ -28,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             favicon: faviconUrl(b.website),
           }))}
           activeBusinessId={activeId}
+          isAdmin={isAdmin}
         />
         <main className="app-content min-w-0 flex-1">{children}</main>
       </div>

@@ -111,6 +111,13 @@
       "skillPath": "skills/appwrite-typescript/SKILL.md",
       "source": "appwrite/skills",
       "sourceType": "github"
+    },
+    "steel-browser": {
+      "commit": "22f13bc5428c7e826da10530798cc1bfba3589cb",
+      "computedHash": "c4b5a0f6f62f2e647811e634ce894bb6296935b54e39c6f8389a826d6f39611e",
+      "skillPath": "steel-browser/SKILL.md",
+      "source": "steel-dev/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

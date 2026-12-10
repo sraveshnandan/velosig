@@ -66,7 +66,7 @@ export function BusinessSwitcher({
         <DropdownMenuTrigger
           title={compact && active ? `${active.name} (${hostOf(active.website)})` : undefined}
           className={cn(
-            "flex items-center rounded-md border bg-background/40 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring",
+            "flex items-center rounded-md border border-sidebar-border bg-sidebar-accent/50 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring",
             compact ? "size-9 justify-center p-1" : "w-full gap-2.5 px-2 py-1.5",
             pending && "opacity-60"
           )}

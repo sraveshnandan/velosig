@@ -154,12 +154,34 @@ export function isTimeoutError(err: unknown): boolean {
   );
 }
 
+/**
+ * True when a provider error means "this target cannot answer right now, try the next one".
+ *
+ * 413 and 422 are included on purpose: OpenAI-compatible providers (Groq in particular) reject a
+ * request whose prompt is larger than the model's token-per-minute budget with HTTP 413
+ * `rate_limit_exceeded` ("Request too large ... TPM: Limit 2000, Requested 4090"). Treating that as
+ * a hard failure meant a user's own model took the whole assistant turn down with it, instead of
+ * falling back to the platform models behind it.
+ */
 export function isRecoverableLlmError(err: unknown): boolean {
   if (isTimeoutError(err)) return true;
   const status = (err as { status?: number })?.status;
-  if (status === 400 || status === 401 || status === 402 || status === 403 || status === 404 || status === 429 || (typeof status === "number" && status >= 500)) return true;
+  if (
+    status === 400 ||
+    status === 401 ||
+    status === 402 ||
+    status === 403 ||
+    status === 404 ||
+    status === 413 ||
+    status === 422 ||
+    status === 429 ||
+    (typeof status === "number" && status >= 500)
+  )
+    return true;
   const msg = (err as Error)?.message || String(err);
-  return /NOT_FOUND|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|no longer available|rate limit|ECONNRESET|ECONNREFUSED|fetch failed|Connection error|socket hang up|invalid[_ ]api[_ ]key|unauthorized|forbidden|permission denied/i.test(msg);
+  return /NOT_FOUND|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|no longer available|rate limit|rate_limit_exceeded|request too large|too many tokens|tokens per minute|context length|maximum context|ECONNRESET|ECONNREFUSED|fetch failed|Connection error|socket hang up|invalid[_ ]api[_ ]key|unauthorized|forbidden|permission denied/i.test(
+    msg
+  );
 }
 
 /**

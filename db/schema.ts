@@ -50,6 +50,13 @@ export type IdealCustomerProfile = {
   painPoints: string[];
 };
 export type SocialLinks = { x: string | null; linkedin: string | null; instagram: string | null };
+export type CompetitorMonitor = {
+  id: string;
+  name: string;
+  platform: "linkedin" | "x" | "reddit";
+  url: string;
+  enabled: boolean;
+};
 export type CrawledPage = { url: string; title: string; text: string };
 
 export const businesses = pgTable(
@@ -76,6 +83,7 @@ export const businesses = pgTable(
     idealCustomerProfile: jsonb("ideal_customer_profile").$type<IdealCustomerProfile>(),
     keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
     competitors: text("competitors").array().notNull().default(sql`'{}'::text[]`),
+    competitorMonitors: jsonb("competitor_monitors").$type<CompetitorMonitor[]>().notNull().default([]),
     socialLinks: jsonb("social_links").$type<SocialLinks>(),
     logoUrl: text("logo_url"),
 
@@ -575,3 +583,31 @@ export type Pipeline = typeof pipelines.$inferSelect;
 export type NewPipeline = typeof pipelines.$inferInsert;
 export type OutreachLog = typeof outreachLogs.$inferSelect;
 export type NewOutreachLog = typeof outreachLogs.$inferInsert;
+
+export const proRequests = pgTable(
+  "pro_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userEmail: text("user_email").notNull(),
+    userName: text("user_name"),
+    companyName: text("company_name").notNull(),
+    companyWebsite: text("company_website"),
+    role: text("role").notNull(),
+    teamSize: text("team_size").notNull(),
+    useCase: text("use_case").notNull(),
+    status: text("status").notNull().default("pending"),
+    adminNote: text("admin_note"),
+    reviewedAt: timestamp("reviewed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("pro_requests_user_idx").on(t.userId),
+    index("pro_requests_status_idx").on(t.status),
+  ]
+);
+
+export type ProRequest = typeof proRequests.$inferSelect;
+export type NewProRequest = typeof proRequests.$inferInsert;

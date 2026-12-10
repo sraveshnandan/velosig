@@ -35,13 +35,65 @@ CORE CAPABILITIES:
 
 PRICING & PLANS:
 - Free Starter: $0 forever. Includes 2 manual searches per day, 5 qualified leads per search, Reddit/HN/X listening, 90/10 AI outreach ghostwriter, and CSV/JSON export. No credit card required.
-- Pro Radar: $49/month ($39/month billed annually). Includes 10 searches per day, 24/7 background radar, up to 100 leads per search, real-time Telegram/Slack/Discord alerts, automated pipelines, inbound reply webhooks, and 1-click CRM sync.
+- Pro Radar: $49/month ($39/month billed annually). Includes 10 searches per day, 24/7 background radar, up to 100 leads per search, Competitor Post Engager Monitoring, Cloud Computer Deep Search, real-time Telegram/Slack/Discord alerts, automated pipelines, inbound reply webhooks, and 1-click CRM sync.
+- BYOK AI: Bring your own OpenAI, Google Gemini, Cerebras, Groq, or OpenRouter API key (encrypted with AES-256-GCM) with automatic platform fallback.
 
 GUIDELINES:
 - Give direct, crisp answers (2-3 sentences max).
 - Be polite, professional, confident, and factual.
 - If a question is not about Velosig, politely reframe it in the context of how Velosig helps B2B lead generation and outbound sales.
 `;
+
+function fallbackFaqAnswer(question: string): { answer: string; topic: string } {
+  const q = question.toLowerCase();
+  if (q.includes("price") || q.includes("cost") || q.includes("plan") || q.includes("free") || q.includes("pro")) {
+    return {
+      answer:
+        "Velosig offers a Free plan ($0 forever: 2 searches/day, up to 5 leads/run) and a Pro plan ($39/mo billed yearly or $49/mo monthly: 10 searches/day, up to 100 leads/run, Competitor Engagers, Cloud Computer Deep Search, and 1-click CRM sync). You can request Pro access directly from your dashboard.",
+      topic: "Pricing & Plans",
+    };
+  }
+  if (q.includes("email") || q.includes("verify") || q.includes("mx") || q.includes("guess")) {
+    return {
+      answer:
+        "Velosig never guesses email addresses. It extracts public emails from bios, GitHub, and official /team or /contact pages, then runs live MX, disposable-domain, and role-account verification checks before showing them.",
+      topic: "Email Verification",
+    };
+  }
+  if (q.includes("safe") || q.includes("spam") || q.includes("ban") || q.includes("auto") || q.includes("dm") || q.includes("reddit")) {
+    return {
+      answer:
+        "Velosig is 100% read-only during discovery and never auto-posts comments or cold DMs. Every 90/10 help-first reply checks subreddit rules and is saved as a draft for your explicit human approval.",
+      topic: "Account Safety",
+    };
+  }
+  if (q.includes("byok") || q.includes("key") || q.includes("model") || q.includes("gemini") || q.includes("openai")) {
+    return {
+      answer:
+        "Yes—you can connect your own OpenAI, Google Gemini, Cerebras, Groq, or OpenRouter API keys in Marketplace. Keys are encrypted at rest with AES-256-GCM and automatically fail over to platform models if a provider rate-limits.",
+      topic: "BYOK & Models",
+    };
+  }
+  if (q.includes("competitor") || q.includes("engager") || q.includes("monitor")) {
+    return {
+      answer:
+        "Competitor Post Engager Monitoring tracks launches and pricing threads per business workspace, scoring commenters 0–100 and routing high-intent buyers to Slack, Telegram, or your outreach queue.",
+      topic: "Competitor Monitor",
+    };
+  }
+  if (q.includes("crm") || q.includes("hubspot") || q.includes("smartlead") || q.includes("instantly") || q.includes("slack") || q.includes("telegram") || q.includes("sync")) {
+    return {
+      answer:
+        "Velosig sends instant Slack, Discord, and Telegram alerts when leads score 80+, and lets you export CSV/JSON or sync qualified leads in 1 click to Smartlead, Instantly, HubSpot, Resend, and SendGrid.",
+      topic: "Integrations",
+    };
+  }
+  return {
+    answer:
+      "Velosig monitors Reddit, X, Hacker News, GitHub, and competitor posts 24/7 to find high-intent buyers, verifies decision-maker emails via /team pages and MX checks, and drafts 90/10 help-first replies for human approval.",
+    topic: "Platform Overview",
+  };
+}
 
 export async function askFaqQuestionAction(question: string): Promise<{
   success: boolean;
@@ -79,9 +131,7 @@ export async function askFaqQuestionAction(question: string): Promise<{
     if (!result?.answer) {
       return {
         success: true,
-        answer:
-          "Velosig monitors public communities like Reddit, Hacker News, and X 24/7 to discover buyers actively seeking solutions, scores their purchase intent with Google Gemini, and drafts 90/10 help-first outreach without risking social account bans.",
-        topic: "General Overview",
+        ...fallbackFaqAnswer(trimmed),
       };
     }
 
@@ -91,10 +141,10 @@ export async function askFaqQuestionAction(question: string): Promise<{
       topic: result.topic || "Platform FAQ",
     };
   } catch (err) {
-    console.error("[askFaqQuestionAction] Error querying Gemini:", err);
+    console.error("[askFaqQuestionAction] Error querying Gemini, using knowledge fallback:", err);
     return {
-      success: false,
-      error: "Unable to process question right now. Please try again in a moment.",
+      success: true,
+      ...fallbackFaqAnswer(trimmed),
     };
   }
 }

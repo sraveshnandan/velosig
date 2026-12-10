@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { PageHeader, PageShell, Section } from "@/components/app/page-placeholder";
 import { LeadsPageGenerate } from "@/components/app/generate-leads-menu";
+import { CompetitorMonitors } from "@/components/app/competitor-monitors";
 import { LeadsTableEmpty } from "@/components/app/leads-table-empty";
 import { LeadsList } from "@/components/app/leads-list";
 import { Badge } from "@/components/ui/badge";
 import { getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
-import { getLatestRun, listBusinessRuns, listLeads } from "@/lib/leads";
+import { getLatestRun, getOwnedBusiness, listBusinessRuns, listLeads } from "@/lib/leads";
 import { getPlan } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +14,12 @@ export const dynamic = "force-dynamic";
 export default async function LeadsPage() {
   const dbUser = await getDbUser();
   const { activeId } = dbUser ? await getBusinessSwitcherData(dbUser.id) : { activeId: null };
-  const [rows, latest, runs] = activeId && dbUser ? await Promise.all([
+  const [rows, latest, runs, activeBusiness] = activeId && dbUser ? await Promise.all([
     listLeads(activeId),
     getLatestRun(activeId),
     listBusinessRuns(dbUser.id, activeId),
-  ]) : [[], null, []];
+    getOwnedBusiness(dbUser.id, activeId),
+  ]) : [[], null, [], null];
   const capped = dbUser && getPlan(dbUser) === "free" && latest?.status === "succeeded"
     && latest.leadCap !== null && latest.leadsFound >= latest.leadCap;
 
@@ -26,6 +28,16 @@ export default async function LeadsPage() {
       <PageHeader title="Leads" description="Every lead your agent found, scored by fit. Open one to copy a draft and post it yourself.">
         {activeId && <LeadsPageGenerate />}
       </PageHeader>
+      {activeId && activeBusiness && (
+        <Section>
+          <CompetitorMonitors
+            key={activeId}
+            businessId={activeId}
+            competitors={activeBusiness.competitors ?? []}
+            initialMonitors={Array.isArray(activeBusiness.competitorMonitors) ? activeBusiness.competitorMonitors : []}
+          />
+        </Section>
+      )}
       <Section>
         {rows.length ? <LeadsList leads={rows} businessId={activeId ?? undefined} /> : <LeadsTableEmpty />}
         {capped && (
