@@ -381,7 +381,7 @@ export function MarketplaceView({
             Connect a model with your own API key, then plug it into Scout&apos;s assistant and lead agent.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-secondary/30 p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-secondary/30 p-1 text-xs">
           {[
             { id: "all", label: "All Plugins" },
             { id: "ai", label: "AI Models (BYOK)" },
@@ -394,7 +394,7 @@ export function MarketplaceView({
               key={cat.id}
               type="button"
               onClick={() => setFilter(cat.id)}
-              className={`rounded-full px-3 py-1 font-medium transition-colors ${
+              className={`rounded-md px-3 py-1 font-medium transition-colors ${
                 filter === cat.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
