@@ -1,0 +1,84 @@
+name: scout
+region: nyc
+services:
+  - name: app
+    source_dir: /
+    github:
+      repo: sraveshnandan/velosig
+      branch: main
+    run_command: node server.js
+    environment_slug: node-js
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    routes:
+      - path: /
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: DATABASE_URL
+        scope: RUN_AND_BUILD_TIME
+        value: "${scout-db.DATABASE_URL}"
+      - key: AUTH_SECRET
+        scope: RUN_AND_BUILD_TIME
+        value: "${AUTH_SECRET}"
+        type: SECRET
+      - key: ENCRYPTION_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${ENCRYPTION_KEY}"
+        type: SECRET
+      - key: GEMINI_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${GEMINI_API_KEY}"
+        type: SECRET
+      - key: APPWRITE_ENDPOINT
+        scope: RUN_AND_BUILD_TIME
+        value: "${APPWRITE_ENDPOINT}"
+      - key: APPWRITE_PROJECT_ID
+        scope: RUN_AND_BUILD_TIME
+        value: "${APPWRITE_PROJECT_ID}"
+      - key: APPWRITE_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${APPWRITE_API_KEY}"
+        type: SECRET
+      - key: APPWRITE_DATABASE_ID
+        scope: RUN_AND_BUILD_TIME
+        value: "${APPWRITE_DATABASE_ID}"
+      - key: NEXT_PUBLIC_APPWRITE_ENDPOINT
+        scope: RUN_AND_BUILD_TIME
+        value: "${NEXT_PUBLIC_APPWRITE_ENDPOINT}"
+      - key: NEXT_PUBLIC_APPWRITE_PROJECT_ID
+        scope: RUN_AND_BUILD_TIME
+        value: "${NEXT_PUBLIC_APPWRITE_PROJECT_ID}"
+      - key: GOOGLE_CLIENT_ID
+        scope: RUN_AND_BUILD_TIME
+        value: "${GOOGLE_CLIENT_ID}"
+      - key: GOOGLE_CLIENT_SECRET
+        scope: RUN_AND_BUILD_TIME
+        value: "${GOOGLE_CLIENT_SECRET}"
+        type: SECRET
+      - key: HUNTER_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${HUNTER_API_KEY}"
+        type: SECRET
+      - key: TAVILY_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${TAVILY_API_KEY}"
+        type: SECRET
+      - key: CLOUDHIKE_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        value: "${CLOUDHIKE_API_KEY}"
+        type: SECRET
+    health_check:
+      http_path: /api/health
+      initial_delay_seconds: 30
+      period_seconds: 30
+      timeout_seconds: 10
+
+databases:
+  - name: scout-db
+    engine: PG
+    version: "16"
+    size: basic-xxs
+    num_nodes: 1
