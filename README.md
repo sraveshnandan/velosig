@@ -1,79 +1,200 @@
-# Scout — Autonomous AI Lead Generator & Intent Radar
+# Velosig — Autonomous AI Intent & Lead Operations
 
-Next.js 16 · Drizzle + Postgres · Google Gemini AI · CloudHike.
-
-Scout is an autonomous AI agent platform that scans live community conversations across **Reddit, Hacker News, Bluesky, GitHub Issues, the Web**, and logged-in social networks (**X, LinkedIn, Instagram, Facebook**) to find high-intent B2B buying signals.
+> **Scout** is an autonomous AI agent that finds high-intent buyers from public conversations, scores them 0–100, verifies decision-maker emails, and drafts 90/10 help-first outreach — all for human review before anything is sent.
 
 ---
 
-## Quick Setup
+## What it does
 
-> First time here? Follow **[SETUP.md](SETUP.md)** for step-by-step instructions on getting every API key.
-> Refer to **[PRD.md](PRD.md)** for our comprehensive product specification and 5-phase feature roadmap.
+| Phase | Capability | Details |
+|-------|------------|---------|
+| **Discover** | Public-signal search | Reddit, Hacker News, Bluesky, GitHub, X (via connected account), and the open web |
+| **Qualify** | Intent & fit scoring | 0–100 combined score; typed buying signals (release, funding, pain, complaint, job burst, exec hire, tool change) |
+| **Enrich** | B2B de-anonymization | Trace social handles → GitHub bios → company `/team` pages → Hunter.io MX verification; zero guessed emails |
+| **Draft** | 90/10 Help-First outreach | Community-safe reply comments, DMs, and cold emails — auto-checks subreddit rules for link/promo bans |
+| **Operate** | Pipelines & alerts | 1-click sync to Smartlead / Instantly / HubSpot; Slack/Discord/Telegram webhooks on ≥80 scores; scheduled daily sweeps |
+| **Deep search** | Cloud Computer | Headless Chrome on a Linux desktop (CloudHike) for logged-in X searches, profile visits, and pagination |
 
-```bash
-npm install
-cp .env.example .env.local   # fill in DATABASE_URL, AUTH_*, GEMINI_*
-npm run db:migrate           # applies migrations
-npm run dev
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Next.js 16 (App Router) + React 19 + TypeScript                   │
+├─────────────────────────────────────────────────────────────────────┤
+│  Auth: CloudHike (Appwrite) session cookies                        │
+│  DB:  PostgreSQL via Drizzle ORM (Appwrite TablesDB adapter)       │
+│  AI:  Google Gemini (OpenAI-compatible) + Cerebras fallback        │
+│  Jobs: In-process `after()` in dev; CloudHike Jobs in prod         │
+│  Computer: CloudHike Linux desktop + Chrome (deep phase)           │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Key directories
+
+```
+app/
+  (app)/           # Authenticated dashboard routes
+  (auth)/          # Sign-in / sign-up pages
+  api/             # Route handlers (REST + SSE)
+components/
+  app/             # Dashboard UI (sidebar, leads table, pipelines, etc.)
+  ui/              # shadcn/ui primitives (Button, Input, Dialog, …)
+lib/
+  ai/              # LLM prompts, agents, tools (lead-agent, computer-agent)
+  auth.ts          # Session management
+  businesses.ts    # Business CRUD + switcher
+  leads.ts         # Lead runs, listing, quota, pipelines
+  plans.ts         # Free/Pro limits, advisory locks
+  email-verify.ts  # MX + disposable check via Hunter.io
+db/
+  schema.ts        # Drizzle tables (users, businesses, leads, runs, …)
+  appwrite-db.ts   # Appwrite TablesDB → Drizzle query adapter
+scripts/
+  test-*.ts        # LLM resilience, assistant BYOK, search signals
 ```
 
 ---
 
-## How Scout Works
+## Getting started
 
-### 1. Business Profiling Agent
-When a user adds their business URL, an AI research agent (`lib/ai/business-agent.ts`) crawls up to 6 high-value pages (home, pricing, features, about, blog) via Server-Sent Events (SSE). It extracts an Ideal Customer Profile (ICP), conversational buying-intent search keywords, pain points, pricing models, and competitors.
+### Prerequisites
 
-### 2. Lead Generation (Two Search Modes)
-Clicking **Generate leads** triggers the background research agent:
+- Node.js 20+
+- pnpm 9+
+- Appwrite project (Cloud or self-hosted)
+- Google Cloud project (OAuth) + Gemini API key
+- (Optional) Hunter.io API key for email verification
+- (Optional) CloudHike account for Cloud Computer deep searches
 
-1. **Plans 8–12 buyer-style queries** tailored to real customer conversations.
-2. **Searches public sources:**
-   - Reddit (`/search.json`), Hacker News (Algolia), Bluesky (XRPC API), GitHub issues, and Web Search (Tavily $\rightarrow$ DuckDuckGo HTML parser $\rightarrow$ SearXNG).
-3. **Qualifies leads with Gemini:** Evaluates intent score, fit score (0–100), and provides a 1-sentence justification.
-4. **Verifies public emails:** Inspects post/bio $\rightarrow$ company `/contact`, `/about`, `/team` pages $\rightarrow$ Hunter.io (never guessed or hallucinated).
-5. **Drafts personalized outreach:**
-   - Helpful, community-first comment draft ($\le 80$ words) adhering to the 90/10 value rule.
-   - Conversational direct message ($\le 60$ words).
-   - Cold email with subject and body (only when a verified email is discovered).
+### Environment variables
 
-### 3. Deep Search (Cloud Computer)
-**Generate leads → Deep search** executes a 2-phase unified run within a 5-minute budget:
-1. **Public Web (~90 s):** Fast crawl across public communities.
-2. **Cloud Computer (Remaining time, up to 40 turns):** Connects to a dedicated [CloudHike Cloud Computer](https://cloudhike.dev/docs/md/computers) (Linux + Chrome) where the user is signed into X, LinkedIn, Instagram, Reddit, or Facebook.
-   - Navigates search queries directly, scrolls results, and opens promising posts.
-   - Expands comment threads via a strict Chrome click allowlist (only clicks "Show more replies" and post text).
-   - **Read-Only by Design:** It never likes, follows, comments, DMs, or types into inputs.
-   - **Human in the Loop:** On login walls, CAPTCHAs, or 2FA, the agent pauses up to 2 minutes, notifies the user via an amber HUD, and allows manual takeover via an interactive preview iframe.
+```bash
+# Appwrite (required)
+APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
+APPWRITE_PROJECT_ID=your-project-id
+APPWRITE_API_KEY=your-server-api-key
+APPWRITE_DATABASE_ID=your-database-id
+
+# Auth
+NEXT_PUBLIC_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
+NEXT_PUBLIC_APPWRITE_PROJECT_ID=your-project-id
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-secret
+
+# AI (at least one provider)
+GEMINI_API_KEY=your-gemini-key
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+GEMINI_MODEL=gemini-3.8-flash
+CEREBRAS_API_KEY=your-cerebras-key          # fallback
+
+# Email verification (optional but recommended)
+HUNTER_API_KEY=your-hunter-key
+
+# Cloud Computer (optional, for deep searches)
+CLOUDHIKE_API_KEY=your-cloudhike-key
+
+# Feature flags
+MOCK_LEADS=false          # disable seeded sample leads
+```
+
+### Install & run
+
+```bash
+pnpm install
+pnpm db:push           # creates tables in Appwrite (run once)
+pnpm dev               # http://localhost:3000
+```
+
+### Production build
+
+```bash
+pnpm run verify        # deps, lint, typecheck, all tests, build
+pnpm build             # standalone output in .next/standalone
+```
 
 ---
 
-## The 5 Core Services Roadmap
+## Plans & limits
 
-Based on extensive market research addressing common pitfalls in intent-based lead gen, Scout is delivering 5 core services (see [PRD.md](PRD.md)):
+| Feature | Free | Pro |
+|---------|------|-----|
+| Daily searches | 2 | 10 |
+| Leads per search | 5 | 100 |
+| Deep (Cloud Computer) search | ❌ | ✅ |
+| Competitor engager tracking | ❌ | ✅ |
+| Scheduled recurring runs | ❌ | ✅ |
+| Pipeline automation (Smartlead, Instantly, HubSpot) | ❌ | ✅ |
+| Slack/Discord/Telegram alerts | ❌ | ✅ |
 
-1. **Real-Time Speed-to-Lead Alerting:** Immediate webhook alerts (Slack, Discord, Telegram) for hot leads ($\ge 80$ score).
-2. **Signal Stacking & B2B De-Anonymization:** Converting anonymous social posts into verified decision-makers with corporate emails.
-3. **Anti-Shadowban & "Help-First" Ghostwriting:** Automated subreddit rule checks and 90/10 value-first draft formatting to eliminate spam flags.
-4. **Deep Social Co-Pilot:** Human-in-the-loop autonomous desktop browsing for gated platforms (LinkedIn, X, Facebook).
-5. **1-Click Pipeline Sync:** Direct export to Instantly, Smartlead, HubSpot, and CSV.
-
----
-
-## Background Runner Architecture
-
-**Local development runs in-process; production uses CloudHike Jobs.**
-
-- **Local (Default):** `POST /api/leads/generate` creates the run and executes it via Next.js 16's `after()`, returning HTTP 202 immediately while the agent runs in the background. No tunnel needed.
-- **Production:** When `NODE_ENV=production` and `JOBS_API_URL`, `JOBS_API_KEY`, and `APP_URL` are set, the run is dispatched to [CloudHike Jobs](https://cloudhike.dev/docs/md/jobs) (`POST /api/jobs/lead-agent`) with HMAC-SHA256 signature verification (`x-cloudhike-signature`).
-- Stale runs (>7 min queued/running) are automatically marked failed to release quota slots.
+Quota is enforced via **PostgreSQL advisory transaction locks** (`lockLeadQuota`) to be race-safe under concurrent requests.
 
 ---
 
-## Plans & Quotas
+## Safety & compliance
 
-- **Free Plan:** 2 searches per day, 5 leads per search cap.
-- **Pro Plan:** 10 searches per day, unlimited leads per search (`PRO_MAX_LEADS_PER_RUN = 100` safety ceiling), up to 5 recurring schedules.
-- **Race-Safe Enforcement:** Quota checks use PostgreSQL advisory transaction locks (`pg_advisory_xact_lock`) to prevent concurrent quota abuse.
-- **Schedules:** Pro users can schedule automatic recurring searches (Daily, Weekdays, Weekly) in their IANA timezone.
+- **Read-only public data** — never auto-posts, auto-comments, auto-follows, or auto-DMs.
+- **X DM queue** — drafts are created; a human must explicitly approve each send from their own signed-in X account on the Cloud Computer (daily cap enforced).
+- **No CAPTCHA/2FA defeat** — Cloud Computer pauses and notifies the human when a login wall appears.
+- **Email verification only** — extracts emails from visible text, `/contact`, `/about`, `/team` pages, or Hunter.io; never guesses.
+- **Subreddit rule check** — fetches `/about/rules.json` before drafting; respects `bansLinks` and `bansPromotion`.
+- **All AI output validated** — Zod schemas on every structured response; malformed drafts are discarded.
+
+---
+
+## Testing
+
+```bash
+pnpm run test:llm          # LLM fallback + BYOK resilience
+pnpm run test:assistant    # Assistant tool failover
+pnpm run test:search-signals  # Signal detection + scoring
+pnpm run lint              # ESLint (zero warnings)
+pnpm run typecheck         # tsc --noEmit
+```
+
+---
+
+## Deploy
+
+### Vercel (recommended)
+
+1. Connect the repo.
+2. Add all environment variables.
+3. Deploy — `pnpm run verify` runs in CI.
+
+### Docker (standalone)
+
+```dockerfile
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable pnpm && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/static ./.next/static
+EXPOSE 3000
+CMD ["node", "server.js"]
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+---
+
+## Links
+
+- **Docs:** `/docs` (in-app)
+- **Changelog:** `/changelog`
+- **Security:** [SECURITY.md](SECURITY.md)
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
