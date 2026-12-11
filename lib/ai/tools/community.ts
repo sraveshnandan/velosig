@@ -30,6 +30,8 @@ type RedditPost = {
   stickied?: boolean;
   score?: number;
   num_comments?: number;
+  preview?: { images?: { source?: { url?: string } }[] } | null;
+  thumbnail?: string | null;
 };
 
 type RedditListing = {
@@ -87,17 +89,22 @@ function mapRedditPosts(data: RedditListing): SourceResult[] {
   return (data.data?.children ?? [])
     .map((c) => c.data)
     .filter((p) => !p.over_18 && !p.stickied && p.author && !["[deleted]", "AutoModerator"].includes(p.author))
-    .map((p) => ({
-      platform: "reddit" as const,
-      url: `https://www.reddit.com${p.permalink}`,
-      title: `r/${p.subreddit}: ${p.title}`,
-      text: clip(p.selftext?.trim() || p.title, 2000),
-      author: p.author,
-      authorUrl: `https://www.reddit.com/user/${p.author}`,
-      postedAt: new Date(p.created_utc * 1000).toISOString(),
-      engagement: p.score,
-      commentCount: p.num_comments,
-    }));
+    .map((p) => {
+      const previewUrl = p.preview?.images?.[0]?.source?.url?.replace(/&amp;/g, "&");
+      const thumb = p.thumbnail && /^https?:\/\//.test(p.thumbnail) ? p.thumbnail : undefined;
+      return {
+        platform: "reddit" as const,
+        url: `https://www.reddit.com${p.permalink}`,
+        title: `r/${p.subreddit}: ${p.title}`,
+        text: clip(p.selftext?.trim() || p.title, 2000),
+        author: p.author,
+        authorUrl: `https://www.reddit.com/user/${p.author}`,
+        postImageUrl: previewUrl || thumb,
+        postedAt: new Date(p.created_utc * 1000).toISOString(),
+        engagement: p.score,
+        commentCount: p.num_comments,
+      };
+    });
 }
 
 export function redditSearch(
@@ -238,8 +245,12 @@ export function hnSearch(ctx: ToolContext, query: string): Promise<SourceResult[
 type BskyPosts = {
   posts?: {
     uri: string;
-    author: { handle: string; displayName?: string; description?: string };
+    author: { handle: string; displayName?: string; description?: string; avatar?: string };
     record: { text?: string; createdAt?: string };
+    embed?: {
+      images?: { image: string }[];
+      media?: { images?: { image: string }[] };
+    };
     indexedAt?: string;
     likeCount?: number;
     replyCount?: number;
@@ -263,6 +274,8 @@ function mapBskyPosts(data: BskyPosts): SourceResult[] {
       ),
       author: name ? `${name} (@${p.author.handle})` : `@${p.author.handle}`,
       authorUrl: profile,
+      authorImageUrl: p.author.avatar,
+      postImageUrl: p.embed?.images?.[0]?.image ?? p.embed?.media?.images?.[0]?.image,
       postedAt: p.record.createdAt ?? p.indexedAt,
       engagement: p.likeCount,
       commentCount: p.replyCount,
@@ -350,7 +363,7 @@ type GhIssues = {
     html_url: string;
     title: string;
     body?: string | null;
-    user?: { login: string; html_url: string };
+    user?: { login: string; html_url: string; avatar_url?: string };
     created_at: string;
     comments?: number;
     reactions?: { total_count?: number };
@@ -385,6 +398,7 @@ export function githubSearch(ctx: ToolContext, query: string): Promise<SourceRes
       text: clip((i.body ?? i.title).trim(), 2000),
       author: i.user?.login,
       authorUrl: i.user?.html_url,
+      authorImageUrl: i.user?.avatar_url,
       postedAt: i.created_at,
       engagement: i.reactions?.total_count ?? undefined,
       commentCount: i.comments ?? undefined,
@@ -408,6 +422,7 @@ export function githubSearch(ctx: ToolContext, query: string): Promise<SourceRes
             text: clip((i.body ?? i.title).trim(), 2000),
             author: i.user?.login,
             authorUrl: i.user?.html_url,
+            authorImageUrl: i.user?.avatar_url,
             postedAt: i.created_at,
             engagement: i.reactions?.total_count ?? undefined,
             commentCount: i.comments ?? undefined,

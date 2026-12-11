@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { executeAssistantAction } from "@/app/actions/assistant";
 import { updateLeadStatusAction } from "@/app/actions/leads";
 import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
+import { LeadAvatar, PostImage } from "@/components/app/lead-media";
 import { displayPostUrl, externalUrl } from "@/lib/utils";
 
 const STATUS_TONE: Record<string, string> = {
@@ -51,6 +52,7 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
           const st = statuses[l.id] ?? l.status;
           return (
             <div key={l.id} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+              <LeadAvatar name={l.name} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium text-foreground">{l.name}</span>
@@ -91,18 +93,26 @@ function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: Activi
   return (
     <div className="rounded-lg border bg-card p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-semibold text-foreground">{lead.name}</span>
-            <StatusPill status={lead.status} />
-          </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            {[lead.role, lead.company].filter(Boolean).join(" at ") || lead.platform} · {lead.businessName}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <LeadAvatar name={lead.name} imageUrl={lead.authorImageUrl} platform={lead.platform} resetKey={lead.id} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-semibold text-foreground">{lead.name}</span>
+              <StatusPill status={lead.status} />
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground">
+              {[lead.role, lead.company].filter(Boolean).join(" at ") || lead.platform} · {lead.businessName}
+            </div>
           </div>
         </div>
         <span className="shrink-0 text-sm font-semibold tabular-nums">{lead.score}/100</span>
       </div>
       {lead.reason && <p className="mt-2 text-[11px] text-muted-foreground">{lead.reason}</p>}
+      {lead.postImageUrl && (
+        <div className="mt-2">
+          <PostImage imageUrl={lead.postImageUrl} postUrl={lead.postUrl} resetKey={lead.id} />
+        </div>
+      )}
       {lead.tags?.length ? (
         <div className="mt-2 flex flex-wrap gap-1">
           {lead.tags.map((t) => (
@@ -636,13 +646,13 @@ function ExportLeadsBlock({
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL", "Profile URL"];
+      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL", "Profile URL", "Author Image URL", "Post Image URL"];
       const esc = (v: unknown) => {
         const s = String(v ?? "");
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const rows = leads.map((l) =>
-        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, externalUrl(l.postUrl) ?? "", externalUrl(l.profileUrl) ?? ""].map(esc).join(",")
+        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, externalUrl(l.postUrl) ?? "", externalUrl(l.profileUrl) ?? "", externalUrl(l.authorImageUrl) ?? "", externalUrl(l.postImageUrl) ?? ""].map(esc).join(",")
       );
       const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);

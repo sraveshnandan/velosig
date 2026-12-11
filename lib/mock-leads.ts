@@ -114,6 +114,8 @@ export function generateMockLeads(business: MockBusiness, leadCap: number): Lead
       personName: `${first} ${last}`,
       username,
       profileUrl: null,
+      authorImageUrl: null,
+      postImageUrl: null,
       role: pick(roles),
       company,
       companyDomain: domain,

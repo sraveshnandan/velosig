@@ -11,6 +11,10 @@ export type PageItem = {
   name: string | null;
   time: string | null;
   text: string;
+  /** Avatar URL read from the loaded DOM (already-downloaded <img>), never invented. */
+  authorImageUrl?: string | null;
+  /** First post-attached image URL already present in the loaded DOM, when exposed. */
+  postImageUrl?: string | null;
 };
 export type PageText = { url: string | null; title: string | null; text: string; links: PageLink[]; items: PageItem[] };
 

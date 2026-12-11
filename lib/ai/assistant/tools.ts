@@ -113,6 +113,8 @@ const leadColumns = {
   email: leads.email,
   postUrl: leads.postUrl,
   profileUrl: leads.profileUrl,
+  authorImageUrl: leads.authorImageUrl,
+  postImageUrl: leads.postImageUrl,
   reason: leads.reason,
   notes: leads.notes,
   tags: leads.tags,
@@ -132,6 +134,8 @@ type LeadColumnsRow = {
   email: string | null;
   postUrl: string;
   profileUrl: string | null;
+  authorImageUrl: string | null;
+  postImageUrl: string | null;
   reason: string | null;
   notes: string | null;
   tags: string[] | null;
@@ -152,6 +156,8 @@ function toRow(r: LeadColumnsRow): AssistantLeadRow {
     email: r.email,
     postUrl: r.postUrl,
     profileUrl: r.profileUrl ?? null,
+    authorImageUrl: r.authorImageUrl ?? null,
+    postImageUrl: r.postImageUrl ?? null,
     reason: r.reason,
     notes: r.notes,
     tags: r.tags ?? [],
