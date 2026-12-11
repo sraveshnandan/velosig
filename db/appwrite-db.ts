@@ -1,5 +1,5 @@
 import "server-only";
-import { getTableColumns, getTableName, isTable, type SQL, type Table } from "drizzle-orm";
+import { asc, desc, getTableColumns, getTableName, isTable, type SQL, type Table } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
@@ -651,15 +651,29 @@ class InsertBuilder {
       }
 
       const rawId = rowData.id != null ? String(rowData.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 36) : "unique()";
-      try {
-        const created = await awFetch<Record<string, unknown>>(
+      const createRow = () =>
+        awFetch<Record<string, unknown>>(
           "POST",
           `/tablesdb/${DATABASE_ID}/tables/${meta.tableName}/rows`,
           { rowId: rawId, data: rowData }
         );
+      try {
+        const created = await createRow();
         out.push(hydrateRow(this.table, created));
       } catch (err) {
         if (this.conflictTarget?.doNothing && /already exists|409/i.test((err as Error).message)) {
+          continue;
+        }
+        // Lead media columns may not exist as Appwrite attributes yet (they're
+        // created in the Console); drop them and retry so lead saves never break.
+        if (
+          /author_image_url|post_image_url/.test((err as Error).message) &&
+          ("author_image_url" in rowData || "post_image_url" in rowData)
+        ) {
+          delete rowData.author_image_url;
+          delete rowData.post_image_url;
+          const created = await createRow();
+          out.push(hydrateRow(this.table, created));
           continue;
         }
         throw err;
@@ -730,11 +744,30 @@ class UpdateBuilder {
 
     const updatedRows: Record<string, unknown>[] = [];
     for (const row of matching) {
-      const updated = await awFetch<Record<string, unknown>>(
-        "PATCH",
-        `/tablesdb/${DATABASE_ID}/tables/${meta.tableName}/rows/${String(row.$id)}`,
-        { data: patchData }
-      );
+      const patchRow = (data: Record<string, unknown>) =>
+        awFetch<Record<string, unknown>>(
+          "PATCH",
+          `/tablesdb/${DATABASE_ID}/tables/${meta.tableName}/rows/${String(row.$id)}`,
+          { data }
+        );
+      let updated: Record<string, unknown>;
+      try {
+        updated = await patchRow(patchData);
+      } catch (err) {
+        // Same media-column guard as inserts: never fail an update over
+        // optional image attributes that may not exist in Appwrite yet.
+        if (
+          /author_image_url|post_image_url/.test((err as Error).message) &&
+          ("author_image_url" in patchData || "post_image_url" in patchData)
+        ) {
+          const retry = { ...patchData };
+          delete retry.author_image_url;
+          delete retry.post_image_url;
+          updated = await patchRow(retry);
+        } else {
+          throw err;
+        }
+      }
       updatedRows.push(hydrateRow(this.table, updated));
     }
 
@@ -808,6 +841,15 @@ class DeleteBuilder {
 }
 
 function makeQueryApi() {
+  // Drizzle's relational API accepts orderBy as a callback `(table, { asc, desc }) => [...]`.
+  const resolveOrderBy = (table: Table, orderBy: unknown): unknown[] => {
+    if (!orderBy) return [];
+    const exprs =
+      typeof orderBy === "function"
+        ? (orderBy as (t: Table, ops: { asc: typeof asc; desc: typeof desc }) => unknown)(table, { asc, desc })
+        : orderBy;
+    return Array.isArray(exprs) ? exprs : [exprs];
+  };
   const api: Record<string, { findFirst: (opts?: { where?: SQL; orderBy?: unknown }) => Promise<unknown>; findMany: (opts?: { where?: SQL; orderBy?: unknown; limit?: number }) => Promise<unknown[]> }> = {};
   for (const [exportName, val] of Object.entries(schema)) {
     if (val && typeof val === "object" && Symbol.for("drizzle:Name") in val) {
@@ -817,7 +859,7 @@ function makeQueryApi() {
           const rows = await new SelectBuilder()
             .from(table)
             .where(opts?.where)
-            .orderBy(...(Array.isArray(opts?.orderBy) ? opts.orderBy : opts?.orderBy ? [opts.orderBy] : []))
+            .orderBy(...resolveOrderBy(table, opts?.orderBy))
             .limit(1)
             .execute();
           return rows[0] ?? undefined;
@@ -826,7 +868,7 @@ function makeQueryApi() {
           return new SelectBuilder()
             .from(table)
             .where(opts?.where)
-            .orderBy(...(Array.isArray(opts?.orderBy) ? opts.orderBy : opts?.orderBy ? [opts.orderBy] : []))
+            .orderBy(...resolveOrderBy(table, opts?.orderBy))
             .limit(opts?.limit ?? 100)
             .execute();
         },

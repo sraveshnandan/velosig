@@ -24,7 +24,8 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { PlatformIcon, ScoreBadge, platformMeta } from "@/components/app/brand";
+import { ScoreBadge, platformMeta } from "@/components/app/brand";
+import { LeadAvatar, PostImage } from "@/components/app/lead-media";
 import { SearchScopeBadge } from "@/components/app/search-scope-selector";
 import { useLeadRun } from "@/components/app/lead-run-provider";
 import { SEARCH_SCOPES, type SearchScope } from "@/lib/search-scope";
@@ -323,7 +324,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
               >
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <PlatformIcon platform={l.platform} />
+                    <LeadAvatar name={displayName(l)} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="max-w-48 truncate font-medium">{displayName(l)}</p>
@@ -591,7 +592,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
     <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <div className="flex items-center gap-3">
-          <PlatformIcon platform={lead.platform} size="lg" />
+          <LeadAvatar name={displayName(lead)} imageUrl={lead.authorImageUrl} platform={lead.platform} size="lg" resetKey={lead.id} />
           <div className="min-w-0">
             <DialogTitle className="truncate">{displayName(lead)}</DialogTitle>
             <DialogDescription className="truncate">
@@ -618,6 +619,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
         {lead.postExcerpt && (
           <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground italic">{lead.postExcerpt}</blockquote>
         )}
+        <PostImage imageUrl={lead.postImageUrl} postUrl={lead.postUrl} resetKey={lead.id} />
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {sample ? (

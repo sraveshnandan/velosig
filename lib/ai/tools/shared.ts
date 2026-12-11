@@ -9,6 +9,10 @@ export type SourceResult = {
   text: string;
   author?: string;
   authorUrl?: string;
+  /** Public avatar of the author, from the source API/DOM — never LLM output. */
+  authorImageUrl?: string;
+  /** First image attached to the post itself, when the source exposes one. */
+  postImageUrl?: string;
   postedAt?: string;
   /** Upvotes / points / likes — used as a weak "real people care" signal. */
   engagement?: number;

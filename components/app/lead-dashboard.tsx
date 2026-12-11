@@ -15,6 +15,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { PageHeader, PageShell, Section } from "@/components/app/page-placeholder";
 import { PlatformIcon, ScoreBadge, platformMeta } from "@/components/app/brand";
+import { LeadAvatar } from "@/components/app/lead-media";
 import { GenerateLeadsMenu } from "@/components/app/generate-leads-menu";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
 import type { DashboardData } from "@/lib/leads";
@@ -160,7 +161,7 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
               {data.recent.map((l) => (
                 <li key={l.id}>
                   <Link href="/leads" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
-                    <PlatformIcon platform={l.platform} />
+                    <LeadAvatar name={l.personName || l.username || "Anonymous"} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
                     <div className="w-44 min-w-0 shrink-0">
                       <p className="truncate text-sm font-medium">
                         {l.personName || l.username || "Anonymous"}
