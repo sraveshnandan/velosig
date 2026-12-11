@@ -76,6 +76,17 @@ When implementing new features, refer to [PRD.md](file:///home/sarvesh/Projects/
 
 ## 4. Verification Protocol Before Submitting Code
 
+> ### ⛔ HUMAN CONFIRMATION GATE — HARD PUSH BLOCKER (check before EVERY push/PR)
+>
+> **Never push to the remote or create/update a pull request without the user's explicit confirmation in the current conversation. No exceptions.**
+>
+> - This applies to `git push`, `gh pr create`, `gh pr edit/merge/close`, and any other remote-mutating git/gh command against the main repository.
+> - A previous approval never carries over: each push/PR needs its own fresh go-ahead from the user.
+> - Before asking, present: the branch name, commits being pushed (`git log`), diff stat (`git diff --stat` vs. base), PR title/base/body if a PR is involved, and the verification results from steps 1–7 below.
+> - Wait for an explicit go-ahead (e.g. "push it", "create the PR"). Silence, ambiguity, or "looks good" about the code does **not** count as push approval — ask plainly: "May I push this / create this PR?"
+> - Local-only work (edits, local commits, running checks) is fine without asking. Remote writes are not.
+> - This gate applies **in addition to** steps 1–7 below. Passing every check never overrides this gate: if confirmation was not given, do not push — stop and ask.
+
 Use **`pnpm`** (never `npm`) for all package installs and scripts so local builds match Vercel's `pnpm` environment and keep `pnpm-lock.yaml` in sync. Never commit `package-lock.json`.
 
 Before considering any task complete, you must run:
