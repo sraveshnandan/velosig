@@ -1,190 +1,68 @@
 import "server-only";
 
-/**
- * CloudHike.dev Cloud Computer API (https://cloudhike.dev/docs/md/computers). Server-only:
- * COMPUTERS_API_KEY never reaches the browser — the browser only ever gets preview URLs.
- *
- * Each user gets ONE computer (userId = our users.id), so Chrome sign-ins persist between runs.
- */
+import { resolveProvider } from "./providers/registry";
+import {
+  ComputerError,
+  type ComputerAction,
+  type ComputerInfo,
+  type ComputerState,
+  type ComputerProvider,
+  type ScreenshotResult,
+  type PageLink,
+  type PageItem,
+  type PageText,
+} from "./providers/types";
 
+const provider: ComputerProvider = resolveProvider();
+
+export { ComputerError };
+export type { ComputerAction, ComputerInfo, ComputerState, ScreenshotResult, PageLink, PageItem, PageText, ComputerProvider };
 export const SCREEN = { width: 1280, height: 800 } as const;
 
-export type ComputerState = "creating" | "running" | "stopping" | "stopped" | "archived" | "error" | (string & {});
-export type ComputerInfo = { id: string; state: ComputerState };
-export type ScreenshotResult = { image: string; mime: string };
-
-export type ComputerAction =
-  | { type: "screenshot" }
-  | { type: "click"; x: number; y: number; button?: "left" | "right" | "middle"; double?: boolean }
-  | { type: "move"; x: number; y: number }
-  | { type: "scroll"; x: number; y: number; direction: "up" | "down" | "left" | "right"; amount: number }
-  | { type: "type"; text: string }
-  | { type: "key"; key: string; modifiers?: string[] }
-  | { type: "hotkey"; keys: string }
-  | { type: "exec"; command: string; timeout?: number };
-
-export class ComputerError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    /** Safe to show to the user. */
-    readonly userMessage: string
-  ) {
-    super(message);
-  }
-  /** Out of credits / cap / allowance / computer limit — retrying won't help. */
-  get isQuota() {
-    return this.status === 402 || this.status === 403;
-  }
-}
-
 export function computersConfigured() {
-  return !!(process.env.COMPUTERS_API_URL && process.env.COMPUTERS_API_KEY);
+  return provider.configured();
 }
 
-function config() {
-  const url = process.env.COMPUTERS_API_URL;
-  const key = process.env.COMPUTERS_API_KEY;
-  if (!url || !key) {
-    throw new ComputerError("COMPUTERS_API_URL / COMPUTERS_API_KEY missing", 500, "The cloud computer service is not configured.");
-  }
-  return { url: url.replace(/\/+$/, ""), key };
+/** Delegates lifecycle + primitive actions to the active computer provider. */
+
+export async function getOrStartComputer(userId: string | number, opts?: { waitMs?: number }): Promise<ComputerInfo> {
+  return provider.getOrStartComputer(userId, opts);
 }
-
-function userMessageFor(status: number, detail: string) {
-  if (status === 402)
-    return "Your cloud computer couldn't start: the account is out of credits, at its spend cap, or past this month's computer allowance.";
-  if (status === 403) return "Your cloud computer couldn't start: the project already has as many computers as its plan allows.";
-  if (status === 404) return "Your cloud computer was not found. Please try again.";
-  if (status === 401) return "The cloud computer service rejected the API key.";
-  if (status >= 500 || status === 0) return "The cloud computer service is unavailable right now. Please try again in a minute.";
-  return detail ? `Cloud computer: ${detail}` : "The cloud computer request failed.";
-}
-
-async function api<T>(path: string, body?: unknown, timeoutMs = 60_000): Promise<T> {
-  const { url, key } = config();
-  let res: Response;
-  try {
-    res = await fetch(`${url}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    throw new ComputerError(`Network error on ${path}: ${(err as Error).message}`, 0, userMessageFor(0, ""));
-  }
-  const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & Record<string, unknown>;
-  if (!res.ok) {
-    const detail = String(data?.error?.message ?? "").slice(0, 200);
-    throw new ComputerError(`CloudHike ${path} → ${res.status} ${detail}`, res.status, userMessageFor(res.status, detail));
-  }
-  return data as T;
-}
-
-/** Accepts `{ id, state }` or `{ computer: { id, state } }`. */
-function toInfo(data: Record<string, unknown>): ComputerInfo {
-  const c = (data.computer && typeof data.computer === "object" ? data.computer : data) as { id?: unknown; state?: unknown; status?: unknown };
-  if (!c.id) throw new ComputerError("CloudHike returned no computer id", 502, userMessageFor(502, ""));
-  return { id: String(c.id), state: String(c.state ?? c.status ?? "creating") };
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/* ---------- Lifecycle ---------- */
 
 export async function getState(id: string): Promise<ComputerState> {
-  return toInfo(await api<Record<string, unknown>>(`/computers/${enc(id)}`, undefined, 15_000)).state;
-}
-
-/**
- * Creates and starts this user's computer, or starts the one they already have (same userId →
- * same computer, so Chrome sign-ins persist). Waits until it is running.
- */
-export async function getOrStartComputer(userId: number | string, { waitMs = 120_000 } = {}): Promise<ComputerInfo> {
-  const info = toInfo(await api<Record<string, unknown>>("/computers", { userId: String(userId), size: "basic" }, 90_000));
-  const deadline = Date.now() + waitMs;
-  let state = info.state;
-  while (state !== "running" && Date.now() < deadline) {
-    if (state === "error") throw new ComputerError("Computer is in error state", 500, "Your cloud computer failed to start. Please try again.");
-    if (state === "stopped" || state === "archived") {
-      await api(`/computers/${enc(info.id)}/start`, {}, 60_000).catch(() => {});
-    }
-    await sleep(2_000);
-    state = await getState(info.id).catch(() => state);
-  }
-  if (state !== "running") throw new ComputerError("Computer did not start in time", 504, "Your cloud computer is taking too long to start. Please try again.");
-  return { id: info.id, state };
+  return provider.getState(id);
 }
 
 export async function stop(id: string) {
-  forgetPreviews(id);
-  await disconnect(id).catch(() => {});
-  await api(`/computers/${enc(id)}/stop`, {});
+  return provider.stop(id);
 }
 
-/** Ends every live view (iframe) of the screen. The computer keeps running. */
 export async function disconnect(id: string) {
-  forgetPreviews(id);
-  await api(`/computers/${enc(id)}/disconnect`, {});
+  return provider.disconnect(id);
 }
 
-/* ---------- Live preview (cached ~50 min; links work for an hour) ---------- */
-
-const PREVIEW_TTL_MS = 50 * 60_000;
-const previewCache = new Map<string, { url: string; expires: number }>();
-
-function forgetPreviews(id: string) {
-  previewCache.delete(`${id}:true`);
-  previewCache.delete(`${id}:false`);
+export async function getPreviewUrl(id: string, viewOnly: boolean, opts?: { fresh?: boolean }) {
+  return provider.getPreviewUrl(id, viewOnly, opts);
 }
-
-export async function getPreviewUrl(id: string, viewOnly: boolean, { fresh = false } = {}) {
-  const key = `${id}:${viewOnly}`;
-  const hit = previewCache.get(key);
-  if (!fresh && hit && hit.expires > Date.now()) return hit.url;
-  const { url } = await api<{ url: string }>(`/computers/${enc(id)}/preview`, { viewOnly }, 30_000);
-  if (!url) throw new ComputerError("No preview url", 502, userMessageFor(502, ""));
-  previewCache.set(key, { url, expires: Date.now() + PREVIEW_TTL_MS });
-  return url;
-}
-
-/* ---------- Actions ---------- */
 
 export function act<T = Record<string, unknown>>(id: string, action: ComputerAction): Promise<T> {
-  const timeout = action.type === "exec" ? ((action.timeout ?? 30) + 15) * 1000 : 45_000;
-  return api<T>(`/computers/${enc(id)}/actions`, action, timeout);
+  return provider.act<T>(id, action);
 }
 
 export async function screenshot(id: string): Promise<ScreenshotResult> {
-  const r = await act<{ image?: string; mime?: string }>(id, { type: "screenshot" });
-  if (!r.image) throw new ComputerError("Screenshot returned no image", 502, userMessageFor(502, ""));
-  return { image: r.image, mime: r.mime || "image/png" };
+  return provider.screenshot(id);
 }
 
-/** Runs a shell command on the computer (as the desktop user, with the display set). */
-export async function exec(id: string, command: string, timeout = 20) {
-  const r = await act<{ exitCode?: number; output?: string }>(id, {
-    type: "exec",
-    command: `export DISPLAY=\${DISPLAY:-:0}; ${command}`,
-    timeout,
-  });
-  return { exitCode: r.exitCode ?? 0, output: String(r.output ?? "") };
+export async function exec(id: string, command: string, timeout = 20): Promise<{ exitCode: number; output: string }> {
+  return provider.exec(id, command, timeout);
 }
 
-/* ---------- Browser helpers ---------- */
+/* ---------- Browser automation (built on provider exec/act/screenshot) ---------- */
 
 const CDP_PORT = 9222;
 const SCRIPT = "$HOME/.scout/page-v3.py";
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-/**
- * Runs in the page (read-only): URL, title, visible text, every link (href + text), LinkedIn post
- * URNs, and structured posts/comments ("items") with their exact URL, author, profile URL and
- * timestamp for X (tweet articles) and Reddit (old.reddit results/comments; new Reddit fallback).
- * Tested live against x.com search + status pages and old.reddit.com search + thread pages.
- */
 const PAGE_EXPR = String.raw`(()=>{const seen0=new Set(),links=[];const add=(h,t)=>{if(!h||!/^https?:/.test(h)||seen0.has(h)||links.length>=300)return;seen0.add(h);links.push([h,(t||'').trim().replace(/\s+/g,' ').slice(0,100)])};
 for(const el of document.querySelectorAll('[data-urn*="urn:li:activity:"],[data-id*="urn:li:activity:"]')){const m=(el.getAttribute('data-urn')||el.getAttribute('data-id')||'').match(/urn:li:activity:[0-9]+/);if(m)add('https://www.linkedin.com/feed/update/'+m[0]+'/',(el.innerText||'').slice(0,100))}
 for(const a of document.querySelectorAll('a[href]'))add(a.href,a.innerText||a.getAttribute('aria-label'));
@@ -198,13 +76,6 @@ for(const r of document.querySelectorAll('.search-result-link')){const a=r.query
 for(const r of document.querySelectorAll('.thing.link, .thing.comment')){const isC=r.classList.contains('comment');const au=r.querySelector(':scope > .entry a.author');const t=r.querySelector(':scope > .entry time[datetime]');const pl=r.getAttribute('data-permalink');const body=r.querySelector(':scope > .entry .usertext-body')||r.querySelector(':scope > .entry a.title');push({kind:isC?'comment':'post',url:pl?abs(pl):null,author:au?'u/'+au.innerText:null,authorUrl:au?abs(au.getAttribute('href')):null,name:au?au.innerText:null,time:t?t.getAttribute('datetime'):null,text:clean((isC?'':((r.querySelector(':scope > .entry a.title')||{}).innerText||'')+' — ')+(body?body.innerText:''),700)})}
 return JSON.stringify({url:location.href,title:document.title,text:((document.body&&document.body.innerText)||'').replace(/\n{3,}/g,'\n\n').slice(0,20000),links,items:out})})()`;
 
-/**
- * Tiny stdlib-only Python helper talking to Chrome's local DevTools port:
- *   url              → the active tab's URL and title
- *   eval  <b64 JS>   → evaluates a read-only expression in the page and prints its (JSON) value
- *   click <b64 JS>   → the expression finds ONE allowed element and returns its centre {x, y};
- *                      Chrome then gets a real left click exactly there (Input.dispatchMouseEvent).
- */
 const PAGE_SCRIPT = String.raw`import json,os,socket,base64,struct,sys,urllib.request
 P=${CDP_PORT}
 mode=sys.argv[1] if len(sys.argv)>1 else "url"
@@ -274,13 +145,8 @@ d["clicked"]=True
 print(json.dumps(d))
 `;
 
-/**
- * Makes sure Chrome is open (launching it with a dedicated, persistent profile and a local-only
- * DevTools port on the first start) and that the read_page helper is installed.
- */
 export async function ensureBrowser(id: string, startUrl = "about:blank") {
   const install = `mkdir -p "$HOME/.scout" && [ -f "${SCRIPT}" ] || cat > "${SCRIPT}" <<'SCOUT_EOF'\n${PAGE_SCRIPT}SCOUT_EOF`;
-  // Match process names exactly (pgrep -f would also match this shell's own command line).
   const check = `(pgrep -x chrome || pgrep -x chromium || pgrep -x chromium-browser) >/dev/null && echo SCOUT_BROWSER_OPEN || echo SCOUT_BROWSER_CLOSED`;
   const { output } = await exec(id, `${install}\n${check}`);
   if (output.includes("SCOUT_BROWSER_OPEN")) return false;
@@ -292,23 +158,16 @@ export async function ensureBrowser(id: string, startUrl = "about:blank") {
   return true;
 }
 
-/** Brings the Chrome window to the front (best effort). */
 export async function focusChrome(id: string) {
   await exec(id, `command -v xdotool >/dev/null && xdotool search --onlyvisible --class "google-chrome|chromium" windowactivate 2>/dev/null; true`, 10).catch(() => {});
 }
 
-/**
- * Clears a stray native dialog (file picker, download prompt, "choose an application") that would
- * otherwise swallow every click and keystroke, leaving the browser frozen on the previous page.
- * Escape closes these dialogs; then Chrome is brought back to the front. Best effort.
- */
 export async function dismissBlockingDialogs(id: string) {
   await act(id, { type: "key", key: "escape" }).catch(() => {});
   await sleep(350);
   await focusChrome(id);
 }
 
-/** Opens a URL in the current tab: ctrl+l, type it, enter. Launches Chrome first if needed. */
 export async function openUrl(id: string, url: string) {
   const launched = await ensureBrowser(id, url);
   if (launched) return;
@@ -318,30 +177,11 @@ export async function openUrl(id: string, url: string) {
   await act(id, { type: "key", key: "enter" });
 }
 
-/** Short pause for the page to settle, then a fresh screenshot. */
 export async function waitForLoad(id: string, ms = 2_000) {
   await sleep(ms);
   return screenshot(id);
 }
 
-export type PageLink = { url: string; text: string };
-/** A post or comment read straight from the page's DOM (X / Reddit). */
-export type PageItem = {
-  kind: "post" | "comment";
-  url: string;
-  author: string | null;
-  authorUrl: string | null;
-  name: string | null;
-  /** ISO timestamp from the page. */
-  time: string | null;
-  text: string;
-};
-export type PageText = { url: string | null; title: string | null; text: string; links: PageLink[]; items: PageItem[] };
-
-/**
- * Visible text of the current page. Uses Chrome's local DevTools port; falls back to
- * select-all + copy + reading the clipboard if that isn't available.
- */
 export async function readPage(id: string, { clipboardFallback = true } = {}): Promise<PageText | null> {
   try {
     const expr = Buffer.from(PAGE_EXPR).toString("base64");
@@ -375,7 +215,6 @@ export async function readPage(id: string, { clipboardFallback = true } = {}): P
   return null;
 }
 
-/** URL of the active tab (no focus change), or null if unknown. */
 export async function currentUrl(id: string): Promise<string | null> {
   try {
     const { output } = await exec(id, `python3 "${SCRIPT}" url 2>/dev/null`, 10);
@@ -386,16 +225,10 @@ export async function currentUrl(id: string): Promise<string | null> {
   }
 }
 
-/* ---------- Safe clicking (only "show more"-type controls and post text) ---------- */
-
-/** Controls the agent may click: they only reveal more replies/comments/text. */
 const EXPAND_ALLOW = String.raw`^(show( more| additional)? repl(y|ies)|show probable spam|show more( repl(y|ies)| comments)?|see more|(…|\.\.\.) ?(see )?more|load more( comments| replies)?|view more( comments| replies)?|view( all)? [0-9]+ (more )?repl(y|ies)|[0-9]+ more repl(y|ies)|more repl(y|ies)|see (more|all|previous) (comments|replies)|show (all|more|previous) comments|view all comments|view (previous|more) comments|load previous (comments|replies)|view all [0-9]+ comments)$`;
-/** Never clicked, whatever else matches: anything that acts on behalf of the user. */
 const CLICK_DENY = String.raw`follow|like|repost|retweet|quote|bookmark|connect|message|subscribe|join|send|block|report|mute|delete|share|post your|reply to|sign ?in|sign ?up|log ?in|premium|verified|promot|sponsor|buy|upgrade`;
-/** Parts of the page that are never clicked (navigation, sidebars, composers). */
 const CLICK_SKIP = "aside,nav,header,[data-testid=sidebarColumn],[role=complementary],[role=navigation],[role=banner],[contenteditable=true],textarea,input,form,[role=textbox],[data-testid=tweetButton],[data-testid=tweetTextarea_0]";
 
-/** Shared JS: scroll an element into view and return its exact centre if it isn't covered. */
 const CENTER_JS = `const centre=(el)=>{el.scrollIntoView({block:'center',behavior:'instant'});const b=el.getBoundingClientRect();if(b.width<4||b.height<4)return null;const x=Math.round(b.left+Math.min(b.width/2,60)),y=Math.round(b.top+b.height/2);const top=document.elementFromPoint(x,y);if(!top||!(el===top||el.contains(top)||top.contains(el)))return null;return {x,y,sx:Math.round(window.screenX+(window.outerWidth-window.innerWidth)/2+x),sy:Math.round(window.screenY+(window.outerHeight-window.innerHeight)+y)}};`;
 
 function expandExpr() {
@@ -414,7 +247,6 @@ async function cdpClick(id: string, expr: string): Promise<{ label: string } | n
     const { output } = await exec(id, `python3 "${SCRIPT}" click ${Buffer.from(expr).toString("base64")} 2>/dev/null`, 20);
     const r = JSON.parse(output.trim().split("\n").pop() || "{}") as { clicked?: boolean; label?: string; sx?: number; sy?: number };
     if (!r.clicked) return null;
-    // Show the mouse where the click happened in the live view (cosmetic, best effort).
     if (typeof r.sx === "number" && typeof r.sy === "number" && r.sx >= 0 && r.sy >= 0 && r.sx < SCREEN.width && r.sy < SCREEN.height) {
       act(id, { type: "move", x: r.sx, y: r.sy }).catch(() => {});
     }
@@ -424,23 +256,18 @@ async function cdpClick(id: string, expr: string): Promise<{ label: string } | n
   }
 }
 
-/** Clicks the next "Show more replies" / "Load more comments" / "…see more" control. Returns its label. */
 export async function clickExpander(id: string) {
   return (await cdpClick(id, expandExpr()))?.label ?? null;
 }
 
-/** Clicks a post on a results page by (a verbatim piece of) its text, to open or expand it. */
 export async function clickPostText(id: string, snippet: string) {
   return !!(await cdpClick(id, clickTextExpr(snippet.replace(/\s+/g, " ").trim().slice(0, 60))));
 }
-
-/* ---------- Approved-action helpers (used only by the human-approved outreach sender) ---------- */
 
 function selectorCentreExpr(selector: string) {
   return `(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return null;${CENTER_JS}const c=centre(el);return c?JSON.stringify({...c,label:${JSON.stringify(selector.slice(0, 60))}}):null})()`;
 }
 
-/** True/false + a short text dump for one element. Read-only. */
 export async function elementInfo(id: string, selector: string): Promise<{ found: boolean; text: string | null }> {
   try {
     const expr = `(()=>{const el=document.querySelector(${JSON.stringify(selector)});return JSON.stringify({found:!!el,text:el?String(el.innerText||el.getAttribute('aria-label')||'').slice(0,600):null})})()`;
@@ -452,12 +279,10 @@ export async function elementInfo(id: string, selector: string): Promise<{ found
   }
 }
 
-/** Clicks one element by CSS selector (no text allowed-list). Callers must pass a vetted selector. */
 export async function clickElement(id: string, selector: string): Promise<boolean> {
   return !!(await cdpClick(id, selectorCentreExpr(selector)));
 }
 
-/** Waits until a selector exists (or the timeout passes). */
 export async function waitForSelector(id: string, selector: string, timeoutMs = 15_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -467,11 +292,10 @@ export async function waitForSelector(id: string, selector: string, timeoutMs = 
   return false;
 }
 
-/** Browser Back (to return to the results list after opening a post). */
 export async function goBack(id: string) {
   await act(id, { type: "hotkey", keys: "alt+Left" });
 }
 
-function enc(id: string) {
-  return encodeURIComponent(id);
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
 }
