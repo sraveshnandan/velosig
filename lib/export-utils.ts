@@ -4,6 +4,7 @@
  */
 
 // Type definitions for export data
+import { externalUrl } from "@/lib/utils";
 interface LeadPreview {
   id: string;
   platform: string;
@@ -66,8 +67,8 @@ export function exportCsv(data: ExportData) {
       l.email || "",
       l.status || "new",
       l.reason || "",
-      l.postUrl || "",
-      l.profileUrl || "",
+      externalUrl(l.postUrl) ?? "",
+      externalUrl(l.profileUrl) ?? "",
       new Date().toLocaleDateString(),
     ]),
   ];
@@ -106,8 +107,8 @@ export function exportJson(data: ExportData) {
       score: l.score,
       email: l.email,
       status: l.status,
-      postUrl: l.postUrl ?? null,
-      profileUrl: l.profileUrl ?? null,
+      postUrl: externalUrl(l.postUrl),
+      profileUrl: externalUrl(l.profileUrl),
     })),
   };
 

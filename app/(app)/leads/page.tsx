@@ -6,7 +6,7 @@ import { LeadsTableEmpty } from "@/components/app/leads-table-empty";
 import { LeadsList } from "@/components/app/leads-list";
 import { Badge } from "@/components/ui/badge";
 import { getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
-import { getLatestRun, getOwnedBusiness, listAllLeadsForUser, listBusinessRuns, listLeads } from "@/lib/leads";
+import { getLatestRun, getOwnedBusiness, listAllLeadsForUser, listBusinessRuns } from "@/lib/leads";
 import { getPlan } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";

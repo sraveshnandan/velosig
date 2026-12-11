@@ -162,7 +162,14 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
                   <Link href="/leads" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
                     <PlatformIcon platform={l.platform} />
                     <div className="w-44 min-w-0 shrink-0">
-                      <p className="truncate text-sm font-medium">{l.personName || l.username || "Anonymous"}</p>
+                      <p className="truncate text-sm font-medium">
+                        {l.personName || l.username || "Anonymous"}
+                        {l.id.startsWith("mock-") && (
+                          <span className="ml-1.5 inline-flex items-center rounded bg-secondary px-1.5 py-0.5 align-middle text-[10px] font-medium text-muted-foreground">
+                            Sample
+                          </span>
+                        )}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {[l.role, l.company].filter(Boolean).join(" · ") || platformMeta[l.platform]?.label}
                       </p>

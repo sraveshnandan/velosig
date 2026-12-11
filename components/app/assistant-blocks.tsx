@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { executeAssistantAction } from "@/app/actions/assistant";
 import { updateLeadStatusAction } from "@/app/actions/leads";
 import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
+import { displayPostUrl, externalUrl } from "@/lib/utils";
 
 const STATUS_TONE: Record<string, string> = {
   new: "bg-primary/10 text-primary",
@@ -69,9 +70,15 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
                 </div>
               </div>
               <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
-              <a href={l.postUrl} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
-                <ExternalLink className="size-3.5" />
-              </a>
+              {displayPostUrl(l.postUrl) ? (
+                <a href={displayPostUrl(l.postUrl)!} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+                  <ExternalLink className="size-3.5" />
+                </a>
+              ) : (
+                <span className="shrink-0 text-muted-foreground/50" title="No valid post link">
+                  <ExternalLink className="size-3.5" />
+                </span>
+              )}
             </div>
           );
         })}
@@ -115,9 +122,13 @@ function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: Activi
           Email: <span className="font-medium">{lead.email}</span>
         </p>
       )}
-      <a href={lead.postUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
-        Open original post <ExternalLink className="size-3" />
-      </a>
+      {displayPostUrl(lead.postUrl) ? (
+        <a href={displayPostUrl(lead.postUrl)!} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+          Open original post <ExternalLink className="size-3" />
+        </a>
+      ) : (
+        <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground">No valid post link</span>
+      )}
       {activity.length > 0 && (
         <div className="mt-3 border-t pt-2">
           <div className="mb-1 text-[11px] font-medium text-muted-foreground">Activity</div>
@@ -631,7 +642,7 @@ function ExportLeadsBlock({
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const rows = leads.map((l) =>
-        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, l.postUrl, l.profileUrl].map(esc).join(",")
+        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, externalUrl(l.postUrl) ?? "", externalUrl(l.profileUrl) ?? ""].map(esc).join(",")
       );
       const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
