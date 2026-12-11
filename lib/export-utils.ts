@@ -15,6 +15,7 @@ interface LeadPreview {
   score: number;
   email?: string | null;
   status?: string | null;
+  postUrl?: string | null;
 }
 
 interface ExportData {
@@ -50,6 +51,7 @@ export function exportCsv(data: ExportData) {
       "Email",
       "Status",
       "Qualification Reason",
+      "Post URL",
       "Exported",
     ],
     ...data.recent.map((l) => [
@@ -62,6 +64,7 @@ export function exportCsv(data: ExportData) {
       l.email || "",
       l.status || "new",
       l.reason || "",
+      l.postUrl || "",
       new Date().toLocaleDateString(),
     ]),
   ];
@@ -100,6 +103,7 @@ export function exportJson(data: ExportData) {
       score: l.score,
       email: l.email,
       status: l.status,
+      postUrl: l.postUrl ?? null,
     })),
   };
 
