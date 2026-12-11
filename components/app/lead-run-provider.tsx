@@ -424,7 +424,7 @@ function LeadRunCard({
                   "h-full rounded-full transition-[width] duration-700",
                   failed ? "bg-destructive/60" : needsYou ? "bg-amber-400" : "bg-primary"
                 )}
-                style={{ width: `${Math.max(2, run.progress)}%` }}
+                style={{ width: `${done ? 100 : Math.max(2, run.progress)}%` }}
               />
             </div>
             <p className="text-xs text-muted-foreground tabular-nums">
