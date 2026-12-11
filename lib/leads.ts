@@ -460,14 +460,6 @@ export async function listLeads(businessId: string) {
   return result;
 }
 
-export async function listAllLeadsForUser(userId: number): Promise<Lead[]> {
-  const userBusinesses = await db.select({ id: businesses.id }).from(businesses).where(eq(businesses.userId, userId));
-  const ids = userBusinesses.map((b) => b.id);
-  if (ids.length === 0) return [];
-  const rows = await db.select().from(leads).where(inArray(leads.businessId, ids)).orderBy(desc(leads.score), desc(leads.createdAt)).limit(500);
-  return rows;
-}
-
 export async function listLeadsForRun(userId: number, runId: string) {
   const rows = await db.select({ lead: leads }).from(leads)
     .innerJoin(businesses, eq(businesses.id, leads.businessId))
