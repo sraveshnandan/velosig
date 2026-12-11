@@ -53,7 +53,7 @@ export async function getOwnedBusiness(userId: number, businessId: string | null
 
 export type LeadPreview = Pick<
   Lead,
-  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl"
+  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl" | "profileUrl"
 >;
 
 const previewColumns = {
@@ -67,6 +67,7 @@ const previewColumns = {
   score: leads.score,
   email: leads.email,
   postUrl: leads.postUrl,
+  profileUrl: leads.profileUrl,
 };
 
 /** What the browser needs to show a run's status (plus the top 3 leads once it succeeded). */
@@ -365,6 +366,7 @@ export async function getDashboardData(businessId: string): Promise<DashboardDat
     score: r.score,
     email: r.email,
     postUrl: r.postUrl,
+    profileUrl: r.profileUrl,
   }));
 
   const result: DashboardData = {
@@ -414,6 +416,7 @@ function dashboardFromLeads(rows: Lead[], days: Date[], key: (d: Date) => string
     score: l.score,
     email: l.email,
     postUrl: l.postUrl,
+    profileUrl: l.profileUrl,
   });
   return {
     hasRuns: true,

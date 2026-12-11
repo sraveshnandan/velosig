@@ -21,6 +21,7 @@ export type AssistantLeadRow = {
   status: string;
   email: string | null;
   postUrl: string;
+  profileUrl: string | null;
   reason: string | null;
   notes: string | null;
   tags: string[];
@@ -121,6 +122,7 @@ export const leadRowSchema: z.ZodType<AssistantLeadRow> = z.object({
   status: z.string(),
   email: z.string().nullable(),
   postUrl: z.string(),
+  profileUrl: z.string().nullable(),
   reason: z.string().nullable(),
   notes: z.string().nullable(),
   tags: z.array(z.string()),

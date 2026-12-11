@@ -625,13 +625,13 @@ function ExportLeadsBlock({
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL"];
+      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL", "Profile URL"];
       const esc = (v: unknown) => {
         const s = String(v ?? "");
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const rows = leads.map((l) =>
-        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, l.postUrl].map(esc).join(",")
+        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, l.postUrl, l.profileUrl].map(esc).join(",")
       );
       const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
