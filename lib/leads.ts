@@ -53,7 +53,7 @@ export async function getOwnedBusiness(userId: number, businessId: string | null
 
 export type LeadPreview = Pick<
   Lead,
-  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl"
+  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl" | "profileUrl"
 >;
 
 const previewColumns = {
@@ -67,6 +67,7 @@ const previewColumns = {
   score: leads.score,
   email: leads.email,
   postUrl: leads.postUrl,
+  profileUrl: leads.profileUrl,
 };
 
 /** What the browser needs to show a run's status (plus the top 3 leads once it succeeded). */
@@ -365,6 +366,7 @@ export async function getDashboardData(businessId: string): Promise<DashboardDat
     score: r.score,
     email: r.email,
     postUrl: r.postUrl,
+    profileUrl: r.profileUrl,
   }));
 
   const result: DashboardData = {
@@ -414,6 +416,7 @@ function dashboardFromLeads(rows: Lead[], days: Date[], key: (d: Date) => string
     score: l.score,
     email: l.email,
     postUrl: l.postUrl,
+    profileUrl: l.profileUrl,
   });
   return {
     hasRuns: true,
@@ -449,6 +452,14 @@ export async function listLeads(businessId: string) {
   const result = rows.length ? rows : await mockLeadsFor(businessId);
   leadsListCache.set(businessId, result);
   return result;
+}
+
+export async function listAllLeadsForUser(userId: number): Promise<Lead[]> {
+  const userBusinesses = await db.select({ id: businesses.id }).from(businesses).where(eq(businesses.userId, userId));
+  const ids = userBusinesses.map((b) => b.id);
+  if (ids.length === 0) return [];
+  const rows = await db.select().from(leads).where(inArray(leads.businessId, ids)).orderBy(desc(leads.score), desc(leads.createdAt)).limit(500);
+  return rows;
 }
 
 export async function listLeadsForRun(userId: number, runId: string) {
