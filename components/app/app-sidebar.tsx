@@ -22,7 +22,6 @@ import {
   Shield,
   Sparkles,
   Sun,
-  User,
   Users,
   X,
 } from "lucide-react";

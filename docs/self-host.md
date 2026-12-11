@@ -15,7 +15,7 @@ This guide covers running Scout on your own infrastructure using Docker Compose.
 Optional but recommended:
 - **Hunter.io API key** (email verification)
 - **Tavily API key** (web search fallback)
-- **CloudHike API key** (Deep Search / Cloud Computer)
+- **Cloud Computer provider** — CloudHike (default), E2B, Daytona, or local Docker for deep social searches
 
 ---
 
@@ -84,9 +84,40 @@ Edit `.env` with your credentials. **Required** variables:
 |----------|-------------|---------|
 | `HUNTER_API_KEY` | Email verification | - |
 | `TAVILY_API_KEY` | Web search fallback | - |
-| `CLOUDHIKE_API_KEY` | Deep Search (Cloud Computer) | - |
+| `CLOUDHIKE_API_KEY` | CloudHike Deep Search API key | - |
 | `SEARXNG_URL` | Self-hosted SearXNG instance | - |
 | `WEB_PORT` | Host port | `3000` |
+
+---
+
+## Computer Provider (Deep Search)
+
+Scout's deep search phase runs a headless Chrome browser on a Linux desktop. Choose a provider via `COMPUTER_PROVIDER`:
+
+| Provider | `COMPUTER_PROVIDER` | Required env vars | Notes |
+|----------|---------------------|-------------------|-------|
+| **CloudHike** (default) | `cloudhike` | `COMPUTERS_API_KEY`, `COMPUTERS_API_URL` | Managed cloud computer, Chrome sign-ins persist between runs |
+| **E2B** | `e2b` | `E2B_API_KEY`, `E2B_BASE_URL`, `E2B_TEMPLATE_ID` | Ephemeral desktop sandboxes via E2B API |
+| **Daytona** | `daytona` | `DAYTONA_API_KEY`, `DAYTONA_API_URL`, `DAYTONA_TARGET`, `DAYTONA_IMAGE` | Sandboxes via Daytona API |
+| **Local Docker** | `local-docker` | `LOCAL_DOCKER_IMAGE` | Runs Chrome in a container on your host via the `docker` CLI |
+
+Set `COMPUTER_PROVIDER` in `.env` (defaults to `cloudhike`). If omitted or unset, CloudHike is used and requires `COMPUTERS_API_KEY` / `COMPUTERS_API_URL`.
+
+Example `.env` for local Docker:
+
+```bash
+COMPUTER_PROVIDER=local-docker
+LOCAL_DOCKER_IMAGE=browserless/chrome:1.63
+```
+
+Example `.env` for E2B:
+
+```bash
+COMPUTER_PROVIDER=e2b
+E2B_API_KEY=your-e2b-key
+E2B_BASE_URL=https://api.e2b.com
+E2B_TEMPLATE_ID=e2b-desktop
+```
 
 ---
 
