@@ -3,6 +3,7 @@ import { db, leads, businesses } from "@/db";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { parseSearchScope } from "@/lib/search-scope";
+import { externalUrl } from "@/lib/utils";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,8 +66,8 @@ export async function GET(request: Request) {
       name: l.personName ?? null,
       username: l.username ?? null,
       platform: l.platform,
-      postUrl: l.postUrl,
-      profileUrl: l.profileUrl ?? null,
+      postUrl: externalUrl(l.postUrl),
+      profileUrl: externalUrl(l.profileUrl),
       postExcerpt: l.postExcerpt ?? null,
       intentScore: l.intentScore,
       fitScore: l.fitScore,
@@ -136,8 +137,8 @@ export async function GET(request: Request) {
       l.personName ?? "",
       l.username ?? "",
       l.platform,
-      l.postUrl,
-      l.profileUrl ?? "",
+      externalUrl(l.postUrl) ?? "",
+      externalUrl(l.profileUrl) ?? "",
       l.postExcerpt ?? "",
       l.intentScore,
       l.fitScore,

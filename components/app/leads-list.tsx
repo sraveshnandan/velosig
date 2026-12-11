@@ -36,7 +36,7 @@ import {
   openPostInCloudComputerAction,
 } from "@/app/actions/outreach";
 import type { Lead, OutreachLog } from "@/db/schema";
-import { cn } from "@/lib/utils";
+import { cn, externalUrl } from "@/lib/utils";
 
 const statusTone: Record<Lead["status"], string> = {
   new: "text-sky-300 bg-sky-400/10",
@@ -47,6 +47,9 @@ const statusTone: Record<Lead["status"], string> = {
 const statusLabel: Record<Lead["status"], string> = { new: "New", contacted: "Contacted", replied: "Replied", ignored: "Ignored" };
 
 const displayName = (l: Lead) => l.personName || l.username || l.company || "Anonymous";
+
+/** Sample leads are generated locally (see lib/mock-leads.ts) — not real people or posts. */
+const isSampleLead = (l: Lead) => l.id.startsWith("mock-");
 
 function getDeanonTrail(l: Lead): string | null {
   if (l.drafts?.deanonTrail) return l.drafts.deanonTrail;
@@ -273,6 +276,15 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
           </div>
         </div>
       )}
+      {leads.some(isSampleLead) && (
+        <div className="flex items-start gap-2 border-b border-border/60 bg-secondary/40 px-4 py-2.5 text-xs text-muted-foreground">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
+          <span>
+            <strong className="font-medium text-foreground">Sample leads</strong> — these are previews generated to show the layout, not real people.
+            Run a search to find real posts you can reply to.
+          </span>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -316,6 +328,11 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                       <div className="flex items-center gap-1.5">
                         <p className="max-w-48 truncate font-medium">{displayName(l)}</p>
                         <SearchScopeBadge scope={l.searchScope} />
+                        {isSampleLead(l) && (
+                          <span className="inline-flex items-center rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
+                            Sample
+                          </span>
+                        )}
                         {l.tags?.includes("competitor-engager") && (
                           <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500 shrink-0">
                             Competitor engager
@@ -421,6 +438,9 @@ function LeadDetail({ lead }: { lead: Lead }) {
   const [drafts, setDrafts] = useState(lead.drafts);
   const [writingDrafts, setWritingDrafts] = useState(false);
   const [draftsError, setDraftsError] = useState<string | null>(null);
+  const sample = isSampleLead(lead);
+  const safePostUrl = externalUrl(lead.postUrl);
+  const safeProfileUrl = externalUrl(lead.profileUrl);
 
   const loadingLogs = loadedLeadId !== lead.id;
 
@@ -557,21 +577,39 @@ function LeadDetail({ lead }: { lead: Lead }) {
       </DialogHeader>
 
       <div className="space-y-4">
+        {sample && (
+          <div className="flex items-start gap-2 rounded-md border border-secondary bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+            <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
+            <span>
+              <strong className="font-medium text-foreground">Sample lead.</strong> This person and post are illustrative previews, not real. Run a search to find real leads you can open and reply to.
+            </span>
+          </div>
+        )}
         <p className="text-sm">{lead.reason}</p>
         {lead.postExcerpt && (
           <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground italic">{lead.postExcerpt}</blockquote>
         )}
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href={lead.postUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-            Open post <ExternalLink className="size-3" />
-          </a>
-          {lead.profileUrl && (
-            <a href={lead.profileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+          {sample ? (
+            <span className="text-muted-foreground" title="Sample leads don't link to a real post">
+              Open post unavailable (sample)
+            </span>
+          ) : safePostUrl ? (
+            <a href={safePostUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              Open post <ExternalLink className="size-3" />
+            </a>
+          ) : (
+            <span className="text-muted-foreground" title={lead.postUrl || undefined}>
+              No valid post link
+            </span>
+          )}
+          {!sample && safeProfileUrl && (
+            <a href={safeProfileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
               Profile <ExternalLink className="size-3" />
             </a>
           )}
-          {["reddit", "x", "linkedin", "bluesky", "github"].includes(lead.platform) && (
+          {!sample && ["reddit", "x", "linkedin", "bluesky", "github"].includes(lead.platform) && (
             <button
               type="button"
               onClick={handleOpenInCloudComputer}
@@ -601,6 +639,23 @@ function LeadDetail({ lead }: { lead: Lead }) {
             </NativeSelect>
           </span>
         </div>
+
+        {!sample && (
+          <div className="rounded-md border border-border/70 bg-secondary/30 px-3 py-2.5 text-xs text-muted-foreground">
+            <p className="mb-1.5 font-medium text-foreground">How to reply to this lead</p>
+            <ol className="list-decimal space-y-1 pl-4">
+              <li>Copy a draft below — use the Copy button on “Reply comment” (or “Direct message”).</li>
+              <li>
+                Open the post above and sign in with your own account if the platform asks
+                {["reddit", "x", "linkedin", "bluesky", "github"].includes(lead.platform)
+                  ? " — or use “Open in Cloud Computer” to open it in your cloud desktop with the draft already copied."
+                  : "."}
+              </li>
+              <li>Paste the draft, personalize one line, and submit it yourself{lead.email ? " — or email them directly with “Approve & Send Email” on the cold-email draft" : ""}.</li>
+            </ol>
+            <p className="mt-1.5">Velosig never posts or DMs from your account — you always submit the reply.</p>
+          </div>
+        )}
 
         {getDeanonTrail(lead) && (
           <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">

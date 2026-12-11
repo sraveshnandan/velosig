@@ -14,6 +14,7 @@ import { computersConfigured, getPreviewUrl, screenshot } from "@/lib/computer/c
 import { connectedPlatforms, getComputerRow, getRunningComputer, refreshComputerState, startUserComputer, stopUserComputer } from "@/lib/computer/store";
 import { notifyOwnerContacted, notifyOwnerText } from "@/lib/ai/assistant/notify";
 import { createTask } from "@/lib/agent/tasks";
+import { externalUrl } from "@/lib/utils";
 import { dispatchAgentTask } from "@/lib/agent/dispatch";
 import { draftOutreachForLeads } from "@/lib/outreach/create";
 import { approveMany, hasSending, listOutreach, nextQueued } from "@/lib/outreach/queue";
@@ -266,9 +267,13 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
 
     case "create_lead": {
       const businessId = args.businessId;
-      const postUrl = String(args.postUrl ?? "").trim();
+      const rawPostUrl = String(args.postUrl ?? "").trim();
       if (!businessId) return { result: { error: "businessId is required." }, blocks: [] };
-      if (!postUrl) return { result: { error: "postUrl is required." }, blocks: [] };
+      if (!rawPostUrl) return { result: { error: "postUrl is required." }, blocks: [] };
+      // Store an absolute URL: a scheme-less value would resolve relative to
+      // this app when clicked and land on its 404 page.
+      const postUrl = externalUrl(rawPostUrl);
+      if (!postUrl) return { result: { error: "postUrl is not a valid URL. Paste the full link, e.g. https://www.reddit.com/r/SaaS/comments/…" }, blocks: [] };
       const [biz] = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.id, businessId), eq(businesses.userId, ctx.userId))).limit(1);
       if (!biz) return { result: { error: "Business not found." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That business isn't under your account." } }] };
       const platform = args.platform && PLATFORMS.includes(args.platform) ? (args.platform as LeadPlatform) : ("web" as LeadPlatform);
