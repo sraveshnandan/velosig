@@ -28,3 +28,21 @@ export function externalUrl(raw: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * Display variant of a post URL for "Open post" links. Reddit's www host
+ * frequently bot-blocks or login-walls logged-out visits; old.reddit.com
+ * serves the identical permalink (including comment anchors) and opens
+ * without an account. Storage and exports keep the canonical URL.
+ */
+export function displayPostUrl(raw: string | null | undefined): string | null {
+  const safe = externalUrl(raw);
+  if (!safe) return null;
+  try {
+    const url = new URL(safe);
+    if (/(^|\.)reddit\.com$/i.test(url.hostname)) url.hostname = "old.reddit.com";
+    return url.toString();
+  } catch {
+    return safe;
+  }
+}

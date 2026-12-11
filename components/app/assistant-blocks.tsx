@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { executeAssistantAction } from "@/app/actions/assistant";
 import { updateLeadStatusAction } from "@/app/actions/leads";
 import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
-import { externalUrl } from "@/lib/utils";
+import { displayPostUrl, externalUrl } from "@/lib/utils";
 
 const STATUS_TONE: Record<string, string> = {
   new: "bg-primary/10 text-primary",
@@ -70,8 +70,8 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
                 </div>
               </div>
               <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
-              {externalUrl(l.postUrl) ? (
-                <a href={externalUrl(l.postUrl)!} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+              {displayPostUrl(l.postUrl) ? (
+                <a href={displayPostUrl(l.postUrl)!} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
                   <ExternalLink className="size-3.5" />
                 </a>
               ) : (
@@ -122,8 +122,8 @@ function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: Activi
           Email: <span className="font-medium">{lead.email}</span>
         </p>
       )}
-      {externalUrl(lead.postUrl) ? (
-        <a href={externalUrl(lead.postUrl)!} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+      {displayPostUrl(lead.postUrl) ? (
+        <a href={displayPostUrl(lead.postUrl)!} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
           Open original post <ExternalLink className="size-3" />
         </a>
       ) : (

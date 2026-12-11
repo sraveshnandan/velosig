@@ -36,7 +36,7 @@ import {
   openPostInCloudComputerAction,
 } from "@/app/actions/outreach";
 import type { Lead, OutreachLog } from "@/db/schema";
-import { cn, externalUrl } from "@/lib/utils";
+import { cn, displayPostUrl, externalUrl } from "@/lib/utils";
 
 const statusTone: Record<Lead["status"], string> = {
   new: "text-sky-300 bg-sky-400/10",
@@ -439,7 +439,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
   const [writingDrafts, setWritingDrafts] = useState(false);
   const [draftsError, setDraftsError] = useState<string | null>(null);
   const sample = isSampleLead(lead);
-  const safePostUrl = externalUrl(lead.postUrl);
+  const displayUrl = displayPostUrl(lead.postUrl);
   const safeProfileUrl = externalUrl(lead.profileUrl);
 
   const loadingLogs = loadedLeadId !== lead.id;
@@ -538,15 +538,44 @@ function LeadDetail({ lead }: { lead: Lead }) {
     }
   };
 
+  const ensureDrafts = async () => {
+    if (drafts?.replyComment || drafts?.directMessage) return drafts;
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/drafts`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { drafts?: Lead["drafts"] };
+      if (res.ok && data.drafts) {
+        setDrafts(data.drafts);
+        return data.drafts;
+      }
+    } catch {
+      // fall through — copying is best-effort
+    }
+    return drafts;
+  };
+
+  const handleCopyAndOpen = async () => {
+    const ready = await ensureDrafts();
+    const text = ready?.replyComment || ready?.directMessage;
+    if (text) {
+      try {
+        await navigator.clipboard?.writeText(text);
+      } catch {
+        // clipboard can be unavailable on insecure origins — the draft stays visible to copy manually
+      }
+    }
+    if (displayUrl) window.open(displayUrl, "_blank", "noreferrer");
+  };
+
   const handleOpenInCloudComputer = async () => {
     setComputerLoading(true);
     try {
+      const ready = await ensureDrafts();
       const res = await openPostInCloudComputerAction(lead.id);
       if (res.success && res.previewUrl) {
         setCopilotPreviewUrl(res.previewUrl);
-        const draftToCopy = drafts?.replyComment || drafts?.directMessage;
+        const draftToCopy = ready?.replyComment || ready?.directMessage;
         if (draftToCopy) {
-          await navigator.clipboard?.writeText(draftToCopy);
+          await navigator.clipboard?.writeText(draftToCopy).catch(() => {});
         }
       } else {
         setOutreachMessage({ success: false, text: res.error || "Could not launch Cloud Computer Co-Pilot" });
@@ -595,8 +624,14 @@ function LeadDetail({ lead }: { lead: Lead }) {
             <span className="text-muted-foreground" title="Sample leads don't link to a real post">
               Open post unavailable (sample)
             </span>
-          ) : safePostUrl ? (
-            <a href={safePostUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+          ) : displayUrl ? (
+            <a
+              href={displayUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={lead.platform === "reddit" ? "Opens on old.reddit.com — loads without sign-in" : undefined}
+              className="inline-flex items-center gap-1 text-primary hover:underline"
+            >
               Open post <ExternalLink className="size-3" />
             </a>
           ) : (
@@ -618,6 +653,17 @@ function LeadDetail({ lead }: { lead: Lead }) {
             >
               <Monitor className="size-3" />
               {computerLoading ? "Launching Desktop..." : "Open in Cloud Computer"}
+            </button>
+          )}
+          {!sample && displayUrl && (
+            <button
+              type="button"
+              onClick={() => void handleCopyAndOpen()}
+              className="inline-flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+              title="Copies your reply draft, then opens the original post so you can paste and submit"
+            >
+              <Copy className="size-3" />
+              Copy reply &amp; open post
             </button>
           )}
           <span className="text-muted-foreground">
@@ -644,7 +690,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
           <div className="rounded-md border border-border/70 bg-secondary/30 px-3 py-2.5 text-xs text-muted-foreground">
             <p className="mb-1.5 font-medium text-foreground">How to reply to this lead</p>
             <ol className="list-decimal space-y-1 pl-4">
-              <li>Copy a draft below — use the Copy button on “Reply comment” (or “Direct message”).</li>
+              <li>Copy a draft — use “Copy reply &amp; open post” above, or the Copy button on a draft below.</li>
               <li>
                 Open the post above and sign in with your own account if the platform asks
                 {["reddit", "x", "linkedin", "bluesky", "github"].includes(lead.platform)
