@@ -13,7 +13,7 @@
 | **Enrich** | B2B de-anonymization | Trace social handles → GitHub bios → company `/team` pages → Hunter.io MX verification; zero guessed emails |
 | **Draft** | 90/10 Help-First outreach | Community-safe reply comments, DMs, and cold emails — auto-checks subreddit rules for link/promo bans |
 | **Operate** | Pipelines & alerts | 1-click sync to Smartlead / Instantly / HubSpot; Slack/Discord/Telegram webhooks on ≥80 scores; scheduled daily sweeps |
-| **Deep search** | Cloud Computer | Headless Chrome on a Linux desktop (CloudHike) for logged-in X searches, profile visits, and pagination |
+| **Deep search** | Cloud Computer | Headless Chrome on a Linux desktop — pluggable provider (CloudHike default; E2B, Daytona, or local Docker via `COMPUTER_PROVIDER`) |
 
 ---
 
@@ -27,7 +27,8 @@
 │  DB:  PostgreSQL via Drizzle ORM (Appwrite TablesDB adapter)       │
 │  AI:  Google Gemini (OpenAI-compatible) + Cerebras fallback        │
 │  Jobs: In-process `after()` in dev; CloudHike Jobs in prod         │
-│  Computer: CloudHike Linux desktop + Chrome (deep phase)           │
+│  Computer: Pluggable Linux desktop + Chrome (deep phase)            │
+│             CloudHike (default), E2B, Daytona, local Docker         │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -66,7 +67,7 @@ scripts/
 - Appwrite project (Cloud or self-hosted)
 - Google Cloud project (OAuth) + Gemini API key
 - (Optional) Hunter.io API key for email verification
-- (Optional) CloudHike account for Cloud Computer deep searches
+- (Optional) Cloud Computer provider — CloudHike (default), E2B, Daytona, or local Docker
 
 ### Environment variables
 
@@ -93,7 +94,26 @@ CEREBRAS_API_KEY=your-cerebras-key          # fallback
 HUNTER_API_KEY=your-hunter-key
 
 # Cloud Computer (optional, for deep searches)
-CLOUDHIKE_API_KEY=your-cloudhike-key
+# Choose one provider via COMPUTER_PROVIDER (default: cloudhike)
+COMPUTER_PROVIDER=cloudhike       # cloudhike | e2b | daytona | local-docker
+
+# CloudHike (default)
+COMPUTERS_API_KEY=your-cloudhike-key
+COMPUTERS_API_URL=https://api.cloudhike.dev
+
+# E2B desktop sandbox
+E2B_API_KEY=your-e2b-key
+E2B_BASE_URL=https://api.e2b.com
+E2B_TEMPLATE_ID=e2b-desktop
+
+# Daytona sandbox
+DAYTONA_API_KEY=your-daytona-key
+DAYTONA_API_URL=https://api.daytona.io
+DAYTONA_TARGET=default
+DAYTONA_IMAGE=browserless/chrome:1.63
+
+# Local Docker (runs Chrome in a container on this host)
+LOCAL_DOCKER_IMAGE=browserless/chrome:1.63
 
 # Feature flags
 MOCK_LEADS=false          # disable seeded sample leads
@@ -113,6 +133,45 @@ pnpm dev               # http://localhost:3000
 pnpm run verify        # deps, lint, typecheck, all tests, build
 pnpm build             # standalone output in .next/standalone
 ```
+
+---
+
+## Self-Hosted (Docker)
+
+Run Scout entirely on your own infrastructure with Docker Compose — no Vercel account required.
+
+### Quick start
+
+```bash
+# 1. Clone and enter the directory
+git clone https://github.com/sraveshnandan/velosig.git
+cd velosig
+
+# 2. Copy the self-hosted env template
+cp .env.selfhost.example .env
+
+# 3. Edit .env with your keys (required: Appwrite, Gemini, secrets)
+#    Set COMPUTER_PROVIDER=cloudhike|e2b|daytona|local-docker (default: cloudhike)
+
+# 4. Start the stack
+docker compose up -d
+
+# 5. Run migrations (first time only)
+docker compose run --rm -w /app app npx drizzle-kit migrate --config=drizzle.config.ts
+
+# 6. Access Scout at http://localhost:3000
+```
+
+### Computer provider options
+
+| Provider | `COMPUTER_PROVIDER` | Required keys | Best for |
+|----------|---------------------|---------------|----------|
+| CloudHike | `cloudhike` | `COMPUTERS_API_KEY`, `COMPUTERS_API_URL` | Managed cloud computer (default) |
+| E2B | `e2b` | `E2B_API_KEY` | Ephemeral desktop sandboxes |
+| Daytona | `daytona` | `DAYTONA_API_KEY` | Daytona-managed sandboxes |
+| Local Docker | `local-docker` | `LOCAL_DOCKER_IMAGE` | Run Chrome in a container on your host |
+
+See [`docs/self-host.md`](docs/self-host.md) for the full self-hosting guide, production deployment, database backups, and troubleshooting.
 
 ---
 
