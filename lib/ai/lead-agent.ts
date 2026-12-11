@@ -19,7 +19,7 @@ import {
 } from "@/db";
 import { dispatchLeadAlert } from "@/lib/alerts/webhook";
 import { dispatchPipelineActions } from "@/lib/pipelines/dispatcher";
-import { fetchSubredditRules, extractSubredditFromUrl } from "@/lib/ai/tools/subreddit-rules";
+import { fetchSubredditRules, extractSubredditFromUrl, type SubredditRules } from "@/lib/ai/tools/subreddit-rules";
 import { deAnonymizeLead, buildDeanonTrail, extractBioSignals } from "@/lib/ai/enrichment";
 import { cerebrasConfig, chatCompletionWithFallback, geminiJson, isTimeoutError, optionalGeminiConfig } from "@/lib/ai/gemini";
 import { getUserAiTarget } from "@/lib/ai/user-providers";
@@ -969,7 +969,7 @@ ${brief}`;
   await report({ step: "Drafting replies", progress: 88, thinking: "Writing 90% helpful, 10% product — community-safe drafts" });
 
   // Phase 2: Fetch subreddit rules for all Reddit leads (non-blocking, degrade gracefully)
-  const subredditRuleCache = new Map<string, Awaited<ReturnType<typeof fetchSubredditRules>>>();
+  const subredditRuleCache = new Map<string, SubredditRules | null>();
   const redditLeads = saved.filter((l) => l.candidate.platform === "reddit");
   await Promise.all(
     redditLeads.map(async (l) => {

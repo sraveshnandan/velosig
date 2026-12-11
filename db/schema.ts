@@ -649,6 +649,26 @@ export const proRequests = pgTable(
 export type ProRequest = typeof proRequests.$inferSelect;
 export type NewProRequest = typeof proRequests.$inferInsert;
 
-export type BusinessMember = typeof businessMembers.$inferSelect;
+export const alertSettings = pgTable(
+  "alert_settings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" })
+      .unique(),
+    webhookUrl: text("webhook_url"),
+    webhookType: text("webhook_type").notNull().default("generic"),
+    minScore: integer("min_score").notNull().default(80),
+    notifyOnEmailFound: boolean("notify_on_email_found").notNull().default(true),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("alert_settings_user_idx").on(t.userId)]
+);
+
+export type AlertSetting = typeof alertSettings.$inferSelect;
+export type NewAlertSetting = typeof alertSettings.$inferInsert;
 export type NewBusinessMember = typeof businessMembers.$inferInsert;
 export type BusinessMemberRole = (typeof businessMemberRole.enumValues)[number];
