@@ -5,6 +5,7 @@ import { getUsage } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/auth";
 import { faviconUrl, getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
 import { isAdminEmail } from "@/lib/admin";
+import { getEffectivePlan, getTrialDaysRemaining } from "@/lib/feature-flags";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -16,14 +17,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : [{ businesses: [], activeId: null }, null];
 
   const isAdmin = isAdminEmail(user.email);
+  const effectivePlan = dbUser ? getEffectivePlan(dbUser) : "free";
+  const trialDaysLeft = dbUser ? getTrialDaysRemaining(dbUser) : 0;
 
   return (
     // The provider polls the active business's latest lead run and shows the floating status
     // card, so progress survives navigation between app pages.
-    <LeadRunProvider businessId={activeId} initialUsage={usage}>
+    <LeadRunProvider businessId={activeId} initialUsage={usage} plan={effectivePlan}>
       <div className="flex min-h-dvh flex-col bg-background md:flex-row">
         <AppSidebar
-          user={{ name: user.name ?? null, email: user.email }}
+          user={{ name: user.name ?? null, email: user.email, image: user.image ?? null }}
           businesses={businesses.map((b) => ({
             id: b.id,
             name: b.name,
@@ -32,6 +35,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }))}
           activeBusinessId={activeId}
           isAdmin={isAdmin}
+          effectivePlan={effectivePlan}
+          trialDaysLeft={trialDaysLeft}
         />
         <main className="app-content min-w-0 flex-1">{children}</main>
       </div>

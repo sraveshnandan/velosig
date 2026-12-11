@@ -7,6 +7,7 @@ import {
 } from "@/lib/plans";
 import { MAX_COMPUTER_TURNS, RUN_BUDGET_MS } from "@/lib/ai/lead-common";
 import { TtlCache } from "@/lib/cache";
+import { getEffectivePlan, isFeatureEnabled } from "@/lib/feature-flags";
 import { generateMockLeads, mockLeadsEnabled } from "@/lib/mock-leads";
 
 /** TEMPORARY: sample leads tailored to this business, used while it has no real leads. */
@@ -221,6 +222,19 @@ export async function createLeadRun(input: CreateRunInput, transaction?: PlanTra
     }
     const active = await getActiveRun(businessId, tx);
     if (active) return { kind: "active", runId: active.id } as const;
+
+    // Deep search is a Pro capability. Check centrally so the UI, API and assistant
+    // cannot start a Cloud Computer run on the Free plan.
+    if (mode === "deep") {
+      const [planRow] = await tx
+        .select({ plan: users.plan, planTrialUntil: users.planTrialUntil })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      if (!planRow || !isFeatureEnabled("deepSearch", getEffectivePlan(planRow))) {
+        return { kind: "pro_required", feature: "deepSearch" } as const;
+      }
+    }
 
     const now = new Date();
     const { allowed, usage } = await canStartRun(userId, tx, now);

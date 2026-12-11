@@ -12,7 +12,7 @@ export const ACTIVE_BUSINESS_COOKIE = "scout_business";
 type DbUserRow = typeof users.$inferSelect;
 const dbUserCache = new TtlCache<DbUserRow>(15_000, 1000);
 const readyBusinessesCache = new TtlCache<
-  { id: string; name: string; website: string; logoUrl: string | null }[]
+  { id: string; name: string; website: string; logoUrl: string | null; faviconUrl: string | null }[]
 >(15_000, 1000);
 
 export function invalidateBusinessCache(userId: number) {
@@ -39,7 +39,13 @@ export const listReadyBusinesses = cache(async (userId: number) => {
   const cached = readyBusinessesCache.get(key);
   if (cached) return cached;
   const rows = await db
-    .select({ id: businesses.id, name: businesses.name, website: businesses.website, logoUrl: businesses.logoUrl })
+    .select({ 
+      id: businesses.id, 
+      name: businesses.name, 
+      website: businesses.website, 
+      logoUrl: businesses.logoUrl,
+      faviconUrl: businesses.faviconUrl,
+    })
     .from(businesses)
     .where(and(eq(businesses.userId, userId), eq(businesses.status, "ready")))
     .orderBy(desc(businesses.createdAt));
@@ -54,7 +60,13 @@ export const getBusinessSwitcherData = cache(async (userId: number) => {
   const list = await listReadyBusinesses(userId);
   const activeId = (await cookies()).get(ACTIVE_BUSINESS_COOKIE)?.value;
   const active = list.find((b) => b.id === activeId) ?? list[0] ?? null;
-  return { businesses: list, activeId: active?.id ?? null };
+  return { 
+    businesses: list.map(b => ({ 
+      ...b, 
+      favicon: b.faviconUrl ?? faviconUrl(b.website) 
+    })), 
+    activeId: active?.id ?? null 
+  };
 });
 
 export function toBusinessDetails(row: Business): BusinessDetails {

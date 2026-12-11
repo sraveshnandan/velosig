@@ -1,17 +1,14 @@
 import { PageHeader, PageShell } from "@/components/app/page-placeholder";
-import { PlanChangeForm } from "@/components/app/plan-change-form";
 import { ProRequestForm } from "@/components/app/pro-request-form";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { getDbUser } from "@/lib/businesses";
-import { planToggleAllowed } from "@/lib/jobs/scheduler";
 import { getPlan, PLANS } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+
 
 export default async function BillingPage() {
   const user = await getDbUser();
   const current = user ? getPlan(user) : null;
-  const canChange = !!user && planToggleAllowed();
 
   return (
     <PageShell>
@@ -36,9 +33,6 @@ export default async function BillingPage() {
                   <dt className="text-muted-foreground">Active schedules</dt><dd>{plan.activeSchedules || "Unavailable"}</dd>
                 </div>
               </dl>
-              {current !== key && (canChange
-                ? <PlanChangeForm plan={key} />
-                : key === "pro" && <Button disabled>Coming soon</Button>)}
             </section>
           );
         })}
@@ -49,7 +43,7 @@ export default async function BillingPage() {
           <div className="app-panel p-6">
             <h3 className="text-lg font-medium tracking-[-0.02em] mb-2">Request Pro Access</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              Can&apos;t switch plans directly? Submit a request with your details and we&apos;ll review it within 24 hours.
+              Submit a request with your details and we&apos;ll review it within 24 hours. Approved access grants a 7-day Pro trial.
             </p>
             <ProRequestForm />
           </div>

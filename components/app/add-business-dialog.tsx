@@ -22,6 +22,7 @@ import {
   Target,
   TriangleAlert,
   Twitter,
+  Trash2,
   UserCheck,
   Users,
   type LucideIcon,
@@ -43,34 +44,58 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { discardBusinessAction, selectBusinessAction } from "@/app/actions/business";
+import { deleteBusinessAction, discardBusinessAction, selectBusinessAction } from "@/app/actions/business";
 import { analyzeBusiness, analyzeSteps, type BusinessDetails, type BusinessInput } from "@/lib/analyze-business";
 import { cn } from "@/lib/utils";
 
-type Step = "form" | "scanning" | "review";
+type Step = "manage" | "form" | "scanning" | "review";
+
+const PLAN_LIMITS = {
+  free: 3,
+  pro: Infinity,
+  trial: Infinity,
+} as const;
+
+export type SwitcherBusiness = { id: string; name: string; website: string; favicon: string | null };
 
 export function AddBusinessDialog({
   onAdd,
   open: openProp,
   onOpenChange,
   showTrigger = true,
+  businesses = [],
+  plan = "free",
 }: {
   onAdd?: (business: BusinessDetails) => void;
   /** Optional controlled mode — lets other UI (e.g. the sidebar switcher) open the dialog. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   showTrigger?: boolean;
+  /** Existing businesses to check against the limit. */
+  businesses?: SwitcherBusiness[];
+  /** User's plan to determine business limit. */
+  plan?: "free" | "pro" | "trial";
 }) {
   const router = useRouter();
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
-  const [step, setStep] = useState<Step>("form");
   const [input, setInput] = useState<BusinessInput | null>(null);
   const [details, setDetails] = useState<BusinessDetails | null>(null);
   const [confirming, startConfirm] = useTransition();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>(() => {
+    const readyBusinesses = businesses.filter((b) => b.id && b.name && b.website);
+    const maxBusinesses = PLAN_LIMITS[plan];
+    const atLimit = readyBusinesses.length >= maxBusinesses;
+    return atLimit ? "manage" : "form";
+  });
+
+  const readyBusinesses = businesses.filter((b) => b.id && b.name && b.website);
+  const maxBusinesses = PLAN_LIMITS[plan];
+  const atLimit = readyBusinesses.length >= maxBusinesses;
 
   const reset = () => {
-    setStep("form");
+    setStep(atLimit ? "manage" : "form");
     setInput(null);
     setDetails(null);
   };
@@ -119,7 +144,16 @@ export function AddBusinessDialog({
   const handleBack = () => {
     discardUnconfirmed();
     setDetails(null);
-    setStep("form");
+    setStep(atLimit ? "manage" : "form");
+  };
+
+  const handleDeleteBusiness = async (id: string) => {
+    setDeletingId(id);
+    const result = await deleteBusinessAction(id);
+    setDeletingId(null);
+    if (result.ok) {
+      router.refresh();
+    }
   };
 
   return (
@@ -130,15 +164,93 @@ export function AddBusinessDialog({
         </DialogTrigger>
       )}
       <DialogContent className={cn(step === "review" ? "sm:max-w-3xl" : "sm:max-w-md")}>
+        {step === "manage" && (
+          <ManageBusinessesStep
+            businesses={readyBusinesses}
+            onDelete={handleDeleteBusiness}
+            onContinue={() => setStep("form")}
+            deletingId={deletingId}
+            plan={plan}
+          />
+        )}
         {step === "form" && <BusinessForm initial={input} onSubmit={handleSubmit} />}
         {step === "scanning" && input && (
-          <ScanningStep input={input} onDone={handleScanDone} onBack={() => setStep("form")} />
+          <ScanningStep input={input} onDone={handleScanDone} onBack={() => setStep(atLimit ? "manage" : "form")} />
         )}
         {step === "review" && details && (
           <ReviewStep details={details} onBack={handleBack} onConfirm={handleConfirm} confirming={confirming} />
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* Step 0 — shown when user has reached the business limit */
+function ManageBusinessesStep({
+  businesses,
+  onDelete,
+  onContinue,
+  deletingId,
+  plan,
+}: {
+  businesses: SwitcherBusiness[];
+  onDelete: (id: string) => Promise<void>;
+  onContinue: () => void;
+  deletingId: string | null;
+  plan: "free" | "pro" | "trial";
+}) {
+  const maxBusinesses = PLAN_LIMITS[plan];
+  return (
+    <div className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Business limit reached</DialogTitle>
+        <DialogDescription>
+          You can have up to {maxBusinesses === Infinity ? "unlimited" : maxBusinesses} businesses. Delete one to add a new one.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-2 max-h-60 overflow-y-auto">
+        {businesses.map((b) => (
+          <div
+            key={b.id}
+            className="flex items-center gap-3 rounded-md border p-3 hover:bg-muted/50"
+          >
+            <div className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-sm font-medium">
+              {b.favicon ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={b.favicon} alt="" className="size-6 rounded" />
+              ) : (
+                b.name.charAt(0).toUpperCase()
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{b.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {new URL(b.website).hostname}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-destructive hover:bg-destructive/10"
+              onClick={() => onDelete(b.id)}
+              disabled={deletingId === b.id}
+              aria-label={`Delete ${b.name}`}
+            >
+              {deletingId === b.id ? <Spinner className="size-4" /> : <Trash2 className="size-4" />}
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      <DialogFooter className="flex-col gap-2">
+        <Button type="button" variant="outline" onClick={onContinue} disabled={deletingId !== null}>
+          Continue to add business
+        </Button>
+        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+      </DialogFooter>
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,12 +13,16 @@ import {
   GitBranch,
   Layers,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   Menu,
+  Moon,
   Plug,
   Radar,
   Shield,
   Sparkles,
+  Sun,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -26,36 +31,69 @@ import { useLeadRun } from "@/components/app/lead-run-provider";
 import { Logo } from "@/components/app/brand";
 import { signOutAction } from "@/app/actions/auth";
 import { BusinessSwitcher, type SwitcherBusiness } from "@/components/app/business-switcher";
+import { UpgradeDialog } from "@/components/app/upgrade-dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import type { FeatureKey } from "@/lib/feature-flags";
+import type { ProFeatureKey } from "@/lib/pro-features";
+import type { LucideIcon } from "lucide-react";
+import { useTheme } from "next-themes";
 
-const nav = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/assistant", label: "Assistant", icon: Sparkles },
-  { href: "/leads", label: "Leads", icon: Users },
-  { href: "/pipelines", label: "Pipelines", icon: GitBranch },
-  { href: "/marketplace", label: "Marketplace", icon: Layers },
-  { href: "/alerts", label: "Alerts", icon: Bell },
-  { href: "/schedules", label: "Schedules", icon: CalendarClock },
-  { href: "/billing", label: "Plans", icon: CreditCard },
-  { href: "/connect", label: "Connect socials", icon: Plug },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  feature: string;
+  /** When set, Free-plan users get the upgrade modal instead of the page. */
+  proFeature?: ProFeatureKey;
+}
+
+const nav: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, feature: "dashboard" },
+  { href: "/assistant", label: "Assistant", icon: Sparkles, feature: "assistant" },
+  { href: "/leads", label: "Leads", icon: Users, feature: "leads" },
+  { href: "/pipelines", label: "Pipelines", icon: GitBranch, feature: "pipelineSync", proFeature: "pipelineSync" },
+  { href: "/marketplace", label: "Marketplace", icon: Layers, feature: "marketplace" },
+  { href: "/alerts", label: "Alerts", icon: Bell, feature: "alerts", proFeature: "alerts" },
+  { href: "/schedules", label: "Schedules", icon: CalendarClock, feature: "scheduledRuns", proFeature: "scheduledRuns" },
+  { href: "/billing", label: "Plans", icon: CreditCard, feature: "billing" },
+  { href: "/connect", label: "Connect socials", icon: Plug, feature: "connectSocials" },
 ];
 
-const adminNav = [
-  { href: "/admin", label: "Admin", icon: Shield },
+const adminNav: NavItem[] = [
+  { href: "/admin", label: "Admin", icon: Shield, feature: "admin" },
 ];
+
+function ProPill() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary ring-1 ring-primary/20 ring-inset">
+      <LockKeyhole className="size-2.5" />
+      Pro
+    </span>
+  );
+}
 
 export function AppSidebar({
   user,
   businesses,
   activeBusinessId,
   isAdmin,
+  effectivePlan,
+  trialDaysLeft,
 }: {
-  user: { name: string | null; email: string };
+  user: { name: string | null; email: string; image: string | null };
   businesses: SwitcherBusiness[];
   activeBusinessId: string | null;
   isAdmin?: boolean;
+  effectivePlan: "free" | "pro" | "trial";
+  trialDaysLeft: number;
 }) {
   const pathname = usePathname();
   const { usage, resetCountdown } = useLeadRun();
+  const { resolvedTheme, setTheme } = useTheme();
+
+  const emptySubscribe = () => () => {};
+  const mounted = React.useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window !== "undefined") {
@@ -68,6 +106,10 @@ export function AppSidebar({
     return false;
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState<ProFeatureKey | null>(null);
+
+  const isLocked = (item: NavItem) =>
+    Boolean(item.proFeature && !isFeatureEnabled(item.proFeature, effectivePlan));
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -82,6 +124,8 @@ export function AppSidebar({
   };
 
   const activeBusiness = businesses.find((b) => b.id === activeBusinessId);
+
+
 
   return (
     <>
@@ -112,39 +156,67 @@ export function AppSidebar({
       {mobileOpen && (
         <div className="fixed inset-x-0 top-[53px] z-40 max-h-[calc(100vh-53px)] overflow-y-auto border-b bg-background p-4 shadow-xl md:hidden">
           <div className="mb-4">
-            <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} />
+            <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} plan={effectivePlan} />
           </div>
           <nav className="flex flex-col gap-1">
-            {nav.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMobileOpen(false)}
-                aria-current={pathname === href ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                  pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
-                )}
-              >
-                <Icon className={cn("size-4", pathname === href && "text-primary")} />
-                {label}
-              </Link>
-            ))}
-            {isAdmin && adminNav.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMobileOpen(false)}
-                aria-current={pathname === href ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                  pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
-                )}
-              >
-                <Icon className={cn("size-4", pathname === href && "text-primary")} />
-                {label}
-              </Link>
-            ))}
+            {nav.map((item) => {
+              const { href, label, icon: Icon, proFeature } = item;
+              const locked = isLocked(item);
+              const active = pathname === href;
+              const className = cn(
+                "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+              );
+              const content = (
+                <>
+                  <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
+                  <span className="flex-1 truncate">{label}</span>
+                  {locked && <ProPill />}
+                </>
+              );
+
+              return locked && proFeature ? (
+                <button
+                  key={href}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setUpgradeFeature(proFeature);
+                    setMobileOpen(false);
+                  }}
+                  className={className}
+                >
+                  {content}
+                </button>
+              ) : (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={className}
+                >
+                  {content}
+                </Link>
+              );
+            })}
+            {isAdmin && adminNav
+              .filter((item) => item.feature === "admin" || isFeatureEnabled(item.feature as FeatureKey, effectivePlan))
+              .map(({ href, label, icon: Icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={pathname === href ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                    pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+                  )}
+                >
+                  <Icon className={cn("size-4", pathname === href && "text-primary")} />
+                  {label}
+                </Link>
+              ))}
           </nav>
 
           <div className="mt-4 border-t pt-4">
@@ -155,7 +227,7 @@ export function AppSidebar({
                 className="mb-3 block rounded-md border px-2.5 py-2 text-xs hover:bg-sidebar-accent"
               >
                 <span className="font-medium">
-                  {usage.plan === "pro" ? "Pro" : "Free"} · {usage.runsRemaining} of {usage.runsLimit} searches left today
+                  {effectivePlan === "pro" ? "Pro" : effectivePlan === "trial" ? `Pro (trial: ${trialDaysLeft}d left)` : "Free"} · {usage.runsRemaining} of {usage.runsLimit} searches left today
                 </span>
                 <progress
                   aria-label="Daily searches used"
@@ -168,13 +240,46 @@ export function AppSidebar({
                 </span>
               </Link>
             )}
-            <div className="mb-2 px-1 text-xs">
-              {user.name && <p className="font-medium">{user.name}</p>}
-              <p className="text-muted-foreground">{user.email}</p>
-            </div>
+
+            {/* Profile Card */}
+            <Link
+              href="/settings"
+              onClick={() => setMobileOpen(false)}
+              className="mb-3 flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-sidebar-accent/50 transition-colors"
+            >
+              <Avatar className="size-9">
+                <AvatarImage src={user.image ?? undefined} alt="" />
+                <AvatarFallback className="text-sm font-medium">
+                  {user.name?.charAt(0).toUpperCase() ?? user.email.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user.name ?? "User"}</p>
+                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+              </div>
+            </Link>
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
+              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              {!mounted ? (
+                <Moon className="size-5" />
+              ) : resolvedTheme === "dark" ? (
+                <Sun className="size-5 text-primary transition-transform duration-200 hover:rotate-12" />
+              ) : (
+                <Moon className="size-5 text-foreground transition-transform duration-200 hover:-rotate-12" />
+              )}
+              <span>Toggle theme</span>
+            </button>
+          
+
             <form action={signOutAction}>
               <button
                 type="submit"
+                onClick={() => setMobileOpen(false)}
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
               >
                 <LogOut className="size-4" /> Sign out
@@ -213,27 +318,53 @@ export function AppSidebar({
 
         {/* Business Switcher */}
         <div className="w-full pb-3">
-          <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} compact={collapsed} />
+          <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} compact={collapsed} plan={effectivePlan} />
         </div>
 
         {/* Navigation Items */}
         <nav className="flex w-full flex-col gap-1">
-          {nav.map(({ href, label, icon: Icon }) => {
+          {nav.map((item) => {
+            const { href, label, icon: Icon, proFeature } = item;
+            const locked = isLocked(item);
             const active = pathname === href;
-            return (
+            const className = cn(
+              "relative flex items-center rounded-xl text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+              collapsed ? "size-10 justify-center" : "gap-3 px-3 py-2",
+              active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+            );
+            const content = (
+              <>
+                <span className="relative flex shrink-0 items-center justify-center">
+                  <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
+                  {locked && collapsed && (
+                    <LockKeyhole className="absolute -right-1.5 -bottom-1.5 size-2.5 rounded-full bg-sidebar text-primary" />
+                  )}
+                </span>
+                {!collapsed && <span className="flex-1 truncate">{label}</span>}
+                {locked && !collapsed && <ProPill />}
+              </>
+            );
+
+            return locked && proFeature ? (
+              <button
+                key={href}
+                type="button"
+                aria-haspopup="dialog"
+                title={collapsed ? `${label} — Pro feature` : undefined}
+                onClick={() => setUpgradeFeature(proFeature)}
+                className={className}
+              >
+                {content}
+              </button>
+            ) : (
               <Link
                 key={href}
                 href={href}
                 title={collapsed ? label : undefined}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex items-center rounded-xl text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
-                  collapsed ? "size-10 justify-center" : "gap-3 px-3 py-2",
-                  active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
-                )}
+                className={className}
               >
-                <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
-                {!collapsed && <span className="truncate">{label}</span>}
+                {content}
               </Link>
             );
           })}
@@ -258,12 +389,12 @@ export function AppSidebar({
           })}
         </nav>
 
-        {/* Bottom Section: Plan, User Info & Sign Out */}
+        {/* Bottom Section: Plan & Sign Out */}
         <div className="mt-auto w-full space-y-2 pt-3">
           {usage && (
             <Link
               href="/billing"
-              title={collapsed ? `${usage.plan === "pro" ? "Pro" : "Free"} (${usage.runsRemaining}/${usage.runsLimit} searches left)` : undefined}
+              title={collapsed ? `${effectivePlan === "pro" ? "Pro" : effectivePlan === "trial" ? `Pro (trial: ${trialDaysLeft}d left)` : "Free"} (${usage.runsRemaining}/${usage.runsLimit} searches left)` : undefined}
               className={cn(
                 "block rounded-md border text-xs hover:bg-sidebar-accent",
                 collapsed ? "p-2 text-center" : "p-2.5"
@@ -276,7 +407,7 @@ export function AppSidebar({
               ) : (
                 <>
                   <span className="block font-medium">
-                    {usage.plan === "pro" ? "Pro" : "Free"} · {usage.runsRemaining} of {usage.runsLimit} left
+                    {effectivePlan === "pro" ? "Pro" : effectivePlan === "trial" ? `Pro (trial: ${trialDaysLeft}d left)` : "Free"} · {usage.runsRemaining} of {usage.runsLimit} left
                   </span>
                   <progress
                     aria-label="Daily searches used"
@@ -292,11 +423,52 @@ export function AppSidebar({
             </Link>
           )}
 
-          {!collapsed && (
-            <div className="min-w-0 px-2 py-1">
-              {user.name && <p className="truncate text-sm font-medium">{user.name}</p>}
-              <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-            </div>
+          {!collapsed ? (
+            <>
+              {/* Profile Card */}
+              <Link href="/settings" className="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-sidebar-accent/50 transition-colors">
+                <Avatar className="size-9">
+                  <AvatarImage src={user.image ?? undefined} alt="" />
+                  <AvatarFallback className="text-sm font-medium">
+                    {user.name?.charAt(0).toUpperCase() ?? user.email.charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{user.name ?? "User"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                </div>
+                
+              </Link>
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                className="flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              >
+                {!mounted ? (
+                  <Moon className="size-5" />
+                ) : resolvedTheme === "dark" ? (
+                  <Sun className="size-5 text-primary transition-transform duration-200 hover:rotate-12" />
+                ) : (
+                  <Moon className="size-5 text-foreground transition-transform duration-200 hover:-rotate-12" />
+                )}
+                <span>Toggle theme</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/settings"
+              title="Profile settings"
+              className="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <Avatar className="size-8">
+                <AvatarImage src={user.image ?? undefined} alt="" />
+                <AvatarFallback className="text-xs font-medium">
+                  {user.name?.charAt(0).toUpperCase() ?? user.email.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+            </Link>
           )}
 
           <form action={signOutAction} className="w-full">
@@ -314,6 +486,14 @@ export function AppSidebar({
           </form>
         </div>
       </aside>
+
+      <UpgradeDialog
+        feature={upgradeFeature}
+        open={upgradeFeature !== null}
+        onOpenChange={(open) => {
+          if (!open) setUpgradeFeature(null);
+        }}
+      />
     </>
   );
 }

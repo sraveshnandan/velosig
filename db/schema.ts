@@ -27,6 +27,15 @@ export const users = pgTable("users", {
   provider: text("provider").notNull().default("email"),
   plan: userPlan("plan").notNull().default("free"),
   planUpdatedAt: timestamp("plan_updated_at").defaultNow().notNull(),
+  // Trial support: 7-day Pro trial granted by admin
+  planTrialUntil: timestamp("plan_trial_until"),
+  trialGrantedBy: integer("trial_granted_by").references((): AnyPgColumn => users.id),
+  // User preferences (JSON for flexibility)
+  preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default({}),
+  // BYOK API keys (encrypted)
+  apiKeys: jsonb("api_keys").$type<Record<string, string>>().notNull().default({}),
+  // Connected social accounts
+  connectedAccounts: jsonb("connected_accounts").$type<Record<string, { handle: string; accessToken?: string }>>().notNull().default({}),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   lastSignInAt: timestamp("last_sign_in_at").defaultNow().notNull(),
 });
@@ -86,6 +95,9 @@ export const businesses = pgTable(
     competitorMonitors: jsonb("competitor_monitors").$type<CompetitorMonitor[]>().notNull().default([]),
     socialLinks: jsonb("social_links").$type<SocialLinks>(),
     logoUrl: text("logo_url"),
+    faviconUrl: text("favicon_url"),
+    // Business-specific settings (branding, team, etc.)
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
 
     rawPages: jsonb("raw_pages").$type<CrawledPage[]>().notNull().default([]),
     error: text("error"),
@@ -96,6 +108,31 @@ export const businesses = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [uniqueIndex("businesses_user_website_unique").on(t.userId, t.website)]
+);
+
+export const businessMemberRole = pgEnum("business_member_role", ["owner", "admin", "member"]);
+
+export const businessMembers = pgTable(
+  "business_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: businessMemberRole("role").notNull().default("member"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("business_members_business_user_unique").on(t.businessId, t.userId),
+    index("business_members_user_idx").on(t.userId),
+  ]
 );
 
 /* ---------- Lead generation ---------- */
@@ -611,3 +648,7 @@ export const proRequests = pgTable(
 
 export type ProRequest = typeof proRequests.$inferSelect;
 export type NewProRequest = typeof proRequests.$inferInsert;
+
+export type BusinessMember = typeof businessMembers.$inferSelect;
+export type NewBusinessMember = typeof businessMembers.$inferInsert;
+export type BusinessMemberRole = (typeof businessMemberRole.enumValues)[number];

@@ -3,7 +3,8 @@ import "server-only";
 import { and, count, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { businesses, db, integrations, leadAlerts, leadRuns, leadSchedules, leads, outreachLogs, pipelines, type LeadPlatform } from "@/db";
 import { createLeadRun, getDashboardData } from "@/lib/leads";
-import { getUsage } from "@/lib/plans";
+import { getUsage, getUserWithTrial } from "@/lib/plans";
+import { canUseFeature, type FeatureKey } from "@/lib/feature-flags";
 import { startLeadRun } from "@/lib/jobs/runner";
 import { parseSearchScope } from "@/lib/search-scope";
 import { createSchedule } from "@/lib/jobs/scheduler";
@@ -36,6 +37,18 @@ export { ASSISTANT_TOOLS };
 
 const PLATFORMS: readonly string[] = ["reddit", "hackernews", "bluesky", "github", "x", "linkedin", "web", "instagram", "facebook"];
 const AUTOMATION_CHANNELS: readonly string[] = ["telegram", "whatsapp", "slack", "discord", "email"];
+
+async function hasFeature(userId: number, feature: FeatureKey) {
+  const user = await getUserWithTrial(userId);
+  return user ? canUseFeature(user, feature) : false;
+}
+
+function proNotice(featureLabel: string): AssistantToolResult {
+  return {
+    result: { error: `${featureLabel} is a Pro feature.`, code: "PRO_REQUIRED" },
+    blocks: [{ type: "notice", props: { tone: "warn", text: `${featureLabel} is available on Pro. Upgrade to unlock it.` } }],
+  };
+}
 
 
 type Args = {
@@ -505,6 +518,7 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
       const mode = args.mode === "deep" ? "deep" : "quick";
       const searchScope = parseSearchScope(args.scope);
       const res = await createLeadRun({ userId: ctx.userId, businessId, mode, searchScope, trigger: "manual" });
+      if (res.kind === "pro_required") return proNotice("Deep search");
       if (res.kind === "quota") return { result: { error: "Daily search limit reached." }, blocks: [{ type: "notice", props: { tone: "warn", text: "You've hit today's search limit. Try again tomorrow or upgrade." } }] };
       if (res.kind === "active") return { result: { existing: true, runId: res.runId }, blocks: [{ type: "notice", props: { tone: "info", text: "A search is already running for this business." } }] };
       if (res.kind !== "created") return { result: { error: "Could not start a search." }, blocks: [{ type: "notice", props: { tone: "warn", text: "Could not start a search for that business." } }] };
@@ -553,6 +567,7 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
     }
 
     case "create_automation_rule": {
+      if (!(await hasFeature(ctx.userId, "pipelineSync"))) return proNotice("Pipeline automation");
       const businessId = args.businessId;
       if (!businessId) return { result: { error: "businessId is required." }, blocks: [] };
       const [biz] = await db.select({ id: businesses.id, name: businesses.name }).from(businesses).where(and(eq(businesses.id, businessId), eq(businesses.userId, ctx.userId))).limit(1);
@@ -573,6 +588,7 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
     }
 
     case "update_automation_rule": {
+      if (!(await hasFeature(ctx.userId, "pipelineSync"))) return proNotice("Pipeline automation");
       const pipelineId = args.pipelineId;
       if (!pipelineId) return { result: { error: "pipelineId is required." }, blocks: [] };
       const [row] = await db.select({ id: pipelines.id }).from(pipelines).innerJoin(businesses, eq(businesses.id, pipelines.businessId)).where(and(eq(pipelines.id, pipelineId), eq(businesses.userId, ctx.userId))).limit(1);
@@ -589,6 +605,7 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
     }
 
     case "set_automation_enabled": {
+      if (!(await hasFeature(ctx.userId, "pipelineSync"))) return proNotice("Pipeline automation");
       const pipelineId = args.pipelineId;
       if (!pipelineId) return { result: { error: "pipelineId is required." }, blocks: [] };
       const enabled = args.enabled !== false;
@@ -599,6 +616,7 @@ export async function runAssistantTool(ctx: AssistantToolContext, name: string, 
     }
 
     case "create_alert_webhook": {
+      if (!(await hasFeature(ctx.userId, "alerts"))) return proNotice("Slack, Discord and Telegram alerts");
       const url = String(args.webhookUrl ?? "").trim();
       if (!url || !isSafeWebhookUrl(url)) return { result: { error: "Invalid or restricted webhook URL." }, blocks: [{ type: "notice", props: { tone: "warn", text: "That webhook URL isn't allowed." } }] };
       const type = args.webhookType === "slack" || args.webhookType === "discord" ? args.webhookType : "generic";

@@ -84,4 +84,10 @@ Before considering any task complete, you must run:
 3. `pnpm run typecheck` (`npx tsc --noEmit`) — Must exit with 0 TypeScript compilation errors.
 4. **Local Production Build Gate:** Always run `pnpm run build` locally and confirm it succeeds with 0 errors **before pushing any changes or creating any PR** to the main repository. (Or run `pnpm run verify` to execute all 4 checks in sequence.)
 5. **End-to-End Runtime Verification:** Verify every modified flow against live endpoints/routes (including auth/session headers, OAuth/callback flows, database queries, and API routes) and confirm no existing functionality regresses. Never ship unverified code or rely on static checks alone.
-6. Keep all existing features intact when adding new capabilities.
+6. **Affected-Endpoint Test Gate (hard push blocker):** Before pushing any changes or creating a PR, enumerate every endpoint affected by the current implementation — directly or indirectly — including:
+   - route handlers under `app/api/**` that the diff adds, edits, or depends on,
+   - server actions the changed UI calls,
+   - auth/OAuth callback and webhook routes in the affected flow,
+   - any database-backed read/write path those endpoints touch.
+   Then start the app locally and exercise **each listed endpoint** with representative requests (signed-in and unauthenticated where applicable), asserting the expected status codes and response bodies. Confirm the same endpoints that worked before the change still work. **If any affected endpoint fails, regresses, or cannot be tested, do not push** — fix it or report the blocker explicitly. "All static checks passed" is not sufficient to push.
+7. Keep all existing features intact when adding new capabilities.

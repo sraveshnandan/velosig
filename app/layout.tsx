@@ -30,6 +30,11 @@ export const metadata: Metadata = {
     description:
       "Detect live buying intent across Reddit, X, Hacker News, GitHub & competitor posts—with zero auto-spam.",
   },
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

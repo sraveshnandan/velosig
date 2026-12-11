@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Globe, MonitorSmartphone, Sparkles } from "lucide-react";
+import { ChevronDown, Globe, LockKeyhole, MonitorSmartphone, Sparkles } from "lucide-react";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
+import { UpgradeDialog } from "@/components/app/upgrade-dialog";
 import { SearchScopeSelector } from "@/components/app/search-scope-selector";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,11 +49,13 @@ export function GenerateLeadsMenu({
   className?: string;
   children: React.ReactNode;
 }) {
-  const { usage, resetCountdown } = useLeadRun();
+  const { usage, resetCountdown, plan } = useLeadRun();
   const [scope, setScope] = useState<SearchScope>(() => {
     if (typeof window === "undefined") return "all";
     return parseSearchScope(window.localStorage.getItem(SCOPE_STORAGE_KEY));
   });
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const deepLocked = plan === "free";
 
   function handleScopeChange(next: SearchScope) {
     setScope(next);
@@ -81,37 +84,62 @@ export function GenerateLeadsMenu({
     );
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size={size} disabled={disabled} className={cn("gap-2", className)} />}>
-        {children}
-        <ChevronDown className="size-4 opacity-70" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-96 p-2">
-        <div className="px-1.5 pt-1 pb-2">
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            1. Search area
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size={size} disabled={disabled} className={cn("gap-2", className)} />}>
+          {children}
+          <ChevronDown className="size-4 opacity-70" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-96 p-2">
+          <div className="px-1.5 pt-1 pb-2">
+            <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              1. Search area
+            </p>
+            <SearchScopeSelector value={scope} onChange={handleScopeChange} compact />
+          </div>
+          <DropdownMenuSeparator />
+          <p className="px-1.5 pt-1.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            2. Search depth
           </p>
-          <SearchScopeSelector value={scope} onChange={handleScopeChange} compact />
-        </div>
-        <DropdownMenuSeparator />
-        <p className="px-1.5 pt-1.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          2. Search depth
-        </p>
-        <DropdownMenuItem onClick={() => onStart("quick", scope)} className="items-start gap-3 p-2.5">
-          <Globe className="mt-0.5 size-4 text-muted-foreground" />
-          <span className="min-w-0">
-            <span className="block font-medium">Quick search</span>
-            <span className="block text-xs text-muted-foreground">Public web (Reddit, Hacker News, Bluesky, web)</span>
-          </span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onStart("deep", scope)} className="items-start gap-3 p-2.5">
-          <MonitorSmartphone className="mt-0.5 size-4 text-primary" />
-          <span className="min-w-0">
-            <span className="block font-medium">Deep search</span>
-            <span className="block text-xs text-muted-foreground">Web + cloud computer · uses your connected accounts (~5 min)</span>
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuItem onClick={() => onStart("quick", scope)} className="items-start gap-3 p-2.5">
+            <Globe className="mt-0.5 size-4 text-muted-foreground" />
+            <span className="min-w-0">
+              <span className="block font-medium">Quick search</span>
+              <span className="block text-xs text-muted-foreground">Public web (Reddit, Hacker News, Bluesky, web)</span>
+            </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => (deepLocked ? setUpgradeOpen(true) : onStart("deep", scope))}
+            aria-haspopup={deepLocked ? "dialog" : undefined}
+            className="items-start gap-3 p-2.5"
+          >
+            <MonitorSmartphone className="mt-0.5 size-4 text-primary" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 font-medium">
+                Deep search
+                {deepLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary ring-1 ring-primary/20 ring-inset">
+                    <LockKeyhole className="size-2.5" />
+                    Pro
+                  </span>
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {deepLocked
+                  ? "Cloud Computer search · upgrade to unlock"
+                  : "Web + cloud computer · uses your connected accounts (~5 min)"}
+              </span>
+            </span>
+          </DropdownMenuItem>
+          {deepLocked && (
+            <p className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+              Deep search is a Pro feature.
+            </p>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <UpgradeDialog feature="deepSearch" open={upgradeOpen} onOpenChange={setUpgradeOpen} />
+    </>
   );
 }

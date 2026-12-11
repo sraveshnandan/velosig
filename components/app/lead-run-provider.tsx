@@ -11,6 +11,7 @@ import { Toaster, toast } from "@/components/ui/toast";
 import { PlatformIcon, ScoreBadge } from "@/components/app/brand";
 import { ComputerScreen, useCountdown, usePreviewUrl } from "@/components/app/computer-screen";
 import type { Usage } from "@/lib/plans";
+import type { PlanTier } from "@/lib/feature-flags";
 import type { RunStatus } from "@/lib/leads";
 import type { SearchScope } from "@/lib/search-scope";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ export type RunMode = "quick" | "deep";
 
 type LeadRunContext = {
   businessId: string | null;
+  plan: PlanTier;
   run: RunStatus | null;
   active: boolean;
   starting: boolean;
@@ -48,10 +50,12 @@ export function useLeadRun() {
 export function LeadRunProvider({
   businessId,
   initialUsage,
+  plan = "free",
   children,
 }: {
   businessId: string | null;
   initialUsage: Usage | null;
+  plan?: PlanTier;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -260,7 +264,7 @@ export function LeadRunProvider({
   const showComputer = !!run && isActive(run) && run.computerLive;
 
   return (
-    <Ctx.Provider value={{ businessId, run, active: isActive(run), starting, startError, startRun, usage, refreshUsage, observeRun, resetCountdown, dataVersion }}>
+    <Ctx.Provider value={{ businessId, plan, run, active: isActive(run), starting, startError, startRun, usage, refreshUsage, observeRun, resetCountdown, dataVersion }}>
       <Toaster>
         {children}
         {run && card !== "hidden" && (

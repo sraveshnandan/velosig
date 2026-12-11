@@ -2,11 +2,23 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, leadAlerts } from "@/db";
 import { getDbUser } from "@/lib/businesses";
+import { canUseFeature } from "@/lib/feature-flags";
 import { isSafeWebhookUrl } from "@/lib/alerts/webhook";
+
+function proRequired() {
+  return NextResponse.json(
+    {
+      error: "Slack, Discord and Telegram alerts are a Pro feature. Upgrade to unlock them.",
+      code: "PRO_REQUIRED",
+    },
+    { status: 403 }
+  );
+}
 
 export async function GET() {
   const user = await getDbUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canUseFeature(user, "alerts")) return proRequired();
 
   const alerts = await db
     .select()
@@ -20,6 +32,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const user = await getDbUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canUseFeature(user, "alerts")) return proRequired();
 
   try {
     const body = await req.json();

@@ -1,8 +1,9 @@
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, proRequests } from "@/db";
+import { db, proRequests, users } from "@/db";
 import { isAdminEmail } from "@/lib/admin";
 import { getDbUser } from "@/lib/businesses";
+import { grantProTrial } from "@/lib/plans";
 import { setUserPlan } from "@/lib/jobs/scheduler";
 
 export const runtime = "nodejs";
@@ -43,9 +44,10 @@ export async function POST(request: Request) {
   if (!target) return Response.json({ error: "Request not found." }, { status: 404 });
 
   if (parsed.data.action === "approve") {
-    await setUserPlan(target.userId, "pro");
+    await grantProTrial(target.userId, user.id);
   } else if (parsed.data.action === "revoke") {
     await setUserPlan(target.userId, "free");
+    await db.update(users).set({ planTrialUntil: null, trialGrantedBy: null }).where(eq(users.id, target.userId));
   }
 
   const nextStatus = parsed.data.action === "approve" ? "approved" : "rejected";
