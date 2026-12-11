@@ -159,6 +159,43 @@ export async function fetchSession(token: string): Promise<{ user: AuthUser } | 
   return null;
 }
 
+/** Raw Appwrite session token from the cookie. Only for server routes that must act on the session itself. */
+export async function getSessionToken(): Promise<string | null> {
+  return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
+}
+
+/** Update the signed-in user's password (Appwrite requires the current password). */
+export async function changePassword(token: string, currentPassword: string, newPassword: string) {
+  if (token === "dev_session" && process.env.NODE_ENV !== "production") return;
+  const { endpoint } = appwriteConfig();
+  const res = await fetch(`${endpoint}/account/password`, {
+    method: "PATCH",
+    headers: appwriteHeaders(token),
+    body: JSON.stringify({ password: newPassword, oldPassword: currentPassword }),
+    cache: "no-store",
+  });
+  const data = (await res.json().catch(() => ({}))) as { message?: string };
+  if (!res.ok) {
+    throw new Error(data.message || "Could not update your password.");
+  }
+}
+
+/** Revoke every Appwrite session for the user, including the current one. */
+export async function revokeAllSessions(token: string) {
+  sessionCache.delete(token);
+  if (token === "dev_session" && process.env.NODE_ENV !== "production") return;
+  const { endpoint } = appwriteConfig();
+  const res = await fetch(`${endpoint}/account/sessions`, {
+    method: "DELETE",
+    headers: appwriteHeaders(token),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(data.message || "Could not sign out your sessions.");
+  }
+}
+
 export async function revokeSession(token: string) {
   sessionCache.delete(token);
   if (token === "dev_session") return;

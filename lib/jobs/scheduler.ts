@@ -7,7 +7,8 @@ import { computersConfigured } from "@/lib/computer/client";
 import { connectedPlatforms, getComputerRow } from "@/lib/computer/store";
 import { startLeadRun } from "@/lib/jobs/runner";
 import { createLeadRun, getActiveRun } from "@/lib/leads";
-import { canUseSchedules, getPlan, lockLeadQuota, PLANS, type Plan, type PlanTransaction } from "@/lib/plans";
+import { canUseSchedules, lockLeadQuota, PLANS, type Plan, type PlanTransaction } from "@/lib/plans";
+import { getEffectivePlan } from "@/lib/feature-flags";
 import { scheduleSchema, type ScheduleInput } from "@/lib/schedule-schema";
 
 export class ScheduleError extends Error {}
@@ -35,9 +36,13 @@ async function scheduleChange<T>(userId: number, change: (tx: PlanTransaction) =
 }
 
 async function ownerPlan(tx: PlanTransaction, userId: number) {
-  const [user] = await tx.select({ plan: users.plan }).from(users).where(eq(users.id, userId));
+  const [user] = await tx
+    .select({ plan: users.plan, planTrialUntil: users.planTrialUntil })
+    .from(users)
+    .where(eq(users.id, userId));
   if (!user) throw new ScheduleError("Account not found.");
-  return getPlan(user);
+  // An active trial gets Pro-level schedules, matching the feature-flag table.
+  return getEffectivePlan(user) === "free" ? "free" : "pro";
 }
 
 async function requirePro(tx: PlanTransaction, userId: number) {
@@ -142,7 +147,9 @@ export async function discardOwnedBusiness(userId: number, businessId: string) {
 export async function setUserPlan(userId: number, plan: Plan) {
   // TODO: Call this from a verified Stripe subscription webhook when payments are wired up.
   return scheduleChange(userId, async (tx) => {
-    if (await ownerPlan(tx, userId) === plan) return;
+    const [current] = await tx.select({ plan: users.plan }).from(users).where(eq(users.id, userId));
+    if (!current) throw new ScheduleError("Account not found.");
+    if (current.plan === plan) return;
     await tx.update(users).set({ plan, planUpdatedAt: new Date() }).where(eq(users.id, userId));
     if (canUseSchedules(plan)) return;
     const enabled = await tx.select().from(leadSchedules)

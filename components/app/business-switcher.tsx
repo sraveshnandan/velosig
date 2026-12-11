@@ -42,10 +42,12 @@ export function BusinessSwitcher({
   businesses,
   activeId,
   compact = false,
+  plan = "free",
 }: {
   businesses: SwitcherBusiness[];
   activeId: string | null;
   compact?: boolean;
+  plan?: "free" | "pro" | "trial";
 }) {
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
@@ -122,7 +124,7 @@ export function BusinessSwitcher({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <AddBusinessDialog open={addOpen} onOpenChange={setAddOpen} showTrigger={false} />
+      <AddBusinessDialog open={addOpen} onOpenChange={setAddOpen} showTrigger={false} businesses={businesses} plan={plan} />
     </>
   );
 }

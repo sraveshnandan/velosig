@@ -35,6 +35,13 @@ export async function POST(request: Request) {
 
   const result = await createLeadRun({ userId: user.id, businessId: business.id, mode, searchScope, trigger: "manual" });
   if (result.kind === "active") return json(200, { runId: result.runId, existing: true });
+  if (result.kind === "pro_required") {
+    return json(403, {
+      error: "Deep search is a Pro feature. Upgrade to unlock Cloud Computer search.",
+      code: "PRO_REQUIRED",
+      feature: result.feature,
+    });
+  }
   if (result.kind === "quota") {
     return json(429, { error: quotaMessage(result.usage), code: "QUOTA_EXCEEDED", usage: result.usage });
   }

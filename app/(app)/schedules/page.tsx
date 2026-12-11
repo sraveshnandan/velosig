@@ -1,26 +1,25 @@
-import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
-import { PageHeader, PageShell, Section } from "@/components/app/page-placeholder";
+import { redirect } from "next/navigation";
+import { PageHeader, PageShell } from "@/components/app/page-placeholder";
+import { ProLockPanel } from "@/components/app/pro-lock-panel";
 import { ScheduleManager } from "@/components/app/schedule-manager";
-import { Button } from "@/components/ui/button";
 import { getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
+import { getEffectivePlan, isFeatureEnabled } from "@/lib/feature-flags";
 import { appwriteJobsConfig } from "@/lib/jobs/runner";
 import { listSchedules } from "@/lib/jobs/scheduler";
-import { canUseSchedules, getPlan, PLANS } from "@/lib/plans";
+import { PLANS } from "@/lib/plans";
 
 export default async function SchedulesPage() {
   const user = await getDbUser();
+  if (!user) redirect("/sign-in");
 
-  if (!user || !canUseSchedules(getPlan(user))) {
+  if (!isFeatureEnabled("scheduledRuns", getEffectivePlan(user))) {
     return (
       <PageShell>
-        <PageHeader title="Schedules" />
-        <Section className="flex max-w-xl flex-col items-start gap-3 p-6">
-          <LockKeyhole className="size-5 text-primary" />
-          <h2 className="font-medium">Automatic searches are available on Pro</h2>
-          <p className="text-sm text-muted-foreground">Choose when your agent searches and find the results in Leads.</p>
-          <Button nativeButton={false} render={<Link href="/billing" />}>Upgrade</Button>
-        </Section>
+        <PageHeader
+          title="Schedules"
+          description="Choose when your agent searches and find fresh leads waiting in your workspace."
+        />
+        <ProLockPanel feature="scheduledRuns" />
       </PageShell>
     );
   }

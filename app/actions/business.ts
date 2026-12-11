@@ -39,3 +39,26 @@ export async function discardBusinessAction(id: string) {
   await discardOwnedBusiness(user.id, id);
   revalidatePath("/", "layout");
 }
+
+/** Delete a ready business (and its schedules). If it was the active business, clear the cookie. */
+export async function deleteBusinessAction(id: string) {
+  const user = await getDbUser();
+  if (!user || !uuid.test(id)) return { error: "Not allowed" };
+
+  const [row] = await db
+    .select({ id: businesses.id })
+    .from(businesses)
+    .where(and(eq(businesses.id, id), eq(businesses.userId, user.id), eq(businesses.status, "ready")))
+    .limit(1);
+  if (!row) return { error: "Business not found" };
+
+  const cookieStore = await cookies();
+  const activeId = cookieStore.get(ACTIVE_BUSINESS_COOKIE)?.value;
+  if (activeId === id) {
+    cookieStore.delete(ACTIVE_BUSINESS_COOKIE);
+  }
+
+  await discardOwnedBusiness(user.id, id);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

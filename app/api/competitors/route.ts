@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, businesses, type CompetitorMonitor } from "@/db";
 import { getDbUser } from "@/lib/businesses";
+import { canUseFeature } from "@/lib/feature-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,9 +44,20 @@ const deleteSchema = z.object({
   id: z.string().min(1),
 });
 
+function proRequired() {
+  return Response.json(
+    {
+      error: "Competitor engager tracking is a Pro feature. Upgrade to unlock it.",
+      code: "PRO_REQUIRED",
+    },
+    { status: 403 }
+  );
+}
+
 export async function POST(request: Request) {
   const user = await getDbUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canUseFeature(user, "competitorTracking")) return proRequired();
 
   const body = await request.json().catch(() => null);
   const parsed = createSchema.safeParse(body);
@@ -88,6 +100,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const user = await getDbUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canUseFeature(user, "competitorTracking")) return proRequired();
 
   const body = await request.json().catch(() => null);
   const parsed = toggleSchema.safeParse(body);
@@ -110,6 +123,7 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const user = await getDbUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canUseFeature(user, "competitorTracking")) return proRequired();
 
   const body = await request.json().catch(() => null);
   const parsed = deleteSchema.safeParse(body);

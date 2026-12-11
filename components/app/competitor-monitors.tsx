@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, Plus, Radar, Swords, Trash2 } from "lucide-react";
 import { PlatformIcon } from "@/components/app/brand";
+import { ProLockPanel } from "@/components/app/pro-lock-panel";
 import { useLeadRun } from "@/components/app/lead-run-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function CompetitorMonitors({
   competitors: string[];
   initialMonitors: CompetitorMonitor[];
 }) {
-  const { active, starting, startRun } = useLeadRun();
+  const { active, starting, startRun, plan } = useLeadRun();
   const [monitors, setMonitors] = useState<CompetitorMonitor[]>(initialMonitors);
   const [open, setOpen] = useState(initialMonitors.length > 0);
   const [name, setName] = useState("");
@@ -90,6 +91,10 @@ export function CompetitorMonitors({
       body: JSON.stringify({ businessId, id }),
     });
     if (!res.ok) setMonitors(prev);
+  }
+
+  if (plan === "free") {
+    return <ProLockPanel feature="competitorTracking" variant="inline" />;
   }
 
   return (

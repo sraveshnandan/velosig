@@ -5,7 +5,10 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, leadAlerts, type LeadAlert, type WebhookType } from "@/db";
 import { getDbUser } from "@/lib/businesses";
+import { canUseFeature } from "@/lib/feature-flags";
 import { isSafeWebhookUrl, sendTestAlert } from "@/lib/alerts/webhook";
+
+const PRO_ERROR = "Slack, Discord and Telegram alerts are a Pro feature.";
 
 const alertInputSchema = z.object({
   id: z.string().uuid().optional(),
@@ -20,6 +23,7 @@ const alertInputSchema = z.object({
 export async function getAlertsAction(): Promise<{ alerts: LeadAlert[]; error?: string }> {
   const user = await getDbUser();
   if (!user) return { alerts: [], error: "Unauthorized" };
+  if (!canUseFeature(user, "alerts")) return { alerts: [], error: PRO_ERROR };
 
   try {
     const alerts = await db
@@ -41,6 +45,7 @@ export async function saveAlertAction(input: z.infer<typeof alertInputSchema>): 
 }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "alerts")) return { success: false, error: PRO_ERROR };
 
   const parsed = alertInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -104,6 +109,7 @@ export async function saveAlertAction(input: z.infer<typeof alertInputSchema>): 
 export async function deleteAlertAction(alertId: string): Promise<{ success: boolean; error?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "alerts")) return { success: false, error: PRO_ERROR };
 
   try {
     await db
@@ -123,6 +129,7 @@ export async function testAlertAction(
 ): Promise<{ success: boolean; status?: number; error?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "alerts")) return { success: false, error: PRO_ERROR };
 
   return sendTestAlert(webhookUrl, webhookType);
 }

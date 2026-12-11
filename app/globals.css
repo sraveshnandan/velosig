@@ -672,10 +672,10 @@
 
 @keyframes genai-lit {
   from {
-    color: rgba(242, 244, 243, 0.28);
+    color: color-mix(in oklab, var(--foreground) 28%, transparent);
   }
   to {
-    color: #f2f4f3;
+    color: var(--foreground);
   }
 }
 
@@ -713,6 +713,70 @@
 
 .animate-caret {
   animation: 1.1s step-end infinite genai-caret;
+}
+
+/* GenAI-inspired Light + Dark theme tokens for the landing page */
+.velosig-genai {
+  --stage-day: 1;
+  --stage-ink: #0b0c0c;
+  --background: #ffffff;
+  --foreground: #0b0c0c;
+  --card: #f6f8f6;
+  --card-foreground: #0b0c0c;
+  --muted: #eef2ef;
+  --muted-foreground: #5c6662;
+  --secondary: #eef2ef;
+  --secondary-foreground: #0b0c0c;
+  --border: rgba(11, 12, 12, 0.1);
+  --primary: #0e9f72;
+  --primary-foreground: #ffffff;
+  --accent: #0e9f72;
+  --accent-soft: #dff5ec;
+  --accent-ink: #0a6e4f;
+  --stage-floor: #ffffff;
+  --stage-base: #f2f5f2;
+  --stage-mid: #c6ead9;
+  --stage-glow: #84d6b6;
+  --stage-haze: #27bf8a;
+  --stage-accent: #0e9f72;
+  --stage-streak: #1fb587;
+  --stage-core: #0e9f72;
+  --stage-word-from: #34c092;
+  --stage-word-to: #cdeee1;
+  --night-accent: #52e5ab;
+  --night-base: #030806;
+  --night-mid: #073526;
+  --night-glow: #0d674e;
+  --night-haze: #9aeccd;
+}
+
+.dark .velosig-genai {
+  --stage-day: 0;
+  --stage-ink: #ffffff;
+  --background: #030605;
+  --foreground: #f2f4f3;
+  --card: #121614;
+  --card-foreground: #f2f4f3;
+  --muted: #0b0f0d;
+  --muted-foreground: #9da3a0;
+  --secondary: #101614;
+  --secondary-foreground: #f2f4f3;
+  --border: rgba(255, 255, 255, 0.13);
+  --primary: #52e5ab;
+  --primary-foreground: #0a0b0b;
+  --accent: #52e5ab;
+  --accent-soft: #0c2a20;
+  --accent-ink: #7eedc2;
+  --stage-floor: #030605;
+  --stage-base: #030806;
+  --stage-mid: #073526;
+  --stage-glow: #0d674e;
+  --stage-haze: #9aeccd;
+  --stage-accent: #52e5ab;
+  --stage-streak: #6ff0c2;
+  --stage-core: #ffffff;
+  --stage-word-from: #31b98a;
+  --stage-word-to: #0a4435;
 }
 
 @media (prefers-reduced-motion: reduce) {

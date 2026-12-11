@@ -1,14 +1,19 @@
 import "server-only";
 import { and, count, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
-import { db, leadRuns, proRequests, users, type User } from "@/db";
+import { db, leadRuns, proRequests, users } from "@/db";
+export type User = typeof users.$inferSelect;
 
 export const PLANS = {
-  free: { name: "Free", runsPerDay: 2, leadsPerRun: 5, activeSchedules: 0 },
-  pro: { name: "Pro", runsPerDay: 10, leadsPerRun: null, activeSchedules: 5 },
+  free: { name: "Free", runsPerDay: 2, leadsPerRun: 5, activeSchedules: 0, maxBusinesses: 3 },
+  pro: { name: "Pro", runsPerDay: 10, leadsPerRun: null, activeSchedules: 5, maxBusinesses: null },
 } as const;
 
 export type Plan = keyof typeof PLANS;
 export type PlanTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+function getPlanConfig(plan: Plan) {
+  return PLANS[plan as "free" | "pro"];
+}
 
 const configuredCeiling = Number(process.env.PRO_MAX_LEADS_PER_RUN);
 export const PRO_MAX_LEADS_PER_RUN =
@@ -24,8 +29,8 @@ export type Usage = {
 };
 
 export const getPlan = (user: Pick<User, "plan">) => user.plan;
-export const leadCapFor = (plan: Plan) => PLANS[plan].leadsPerRun;
-export const canUseSchedules = (plan: Plan) => PLANS[plan].activeSchedules > 0;
+export const leadCapFor = (plan: Plan) => getPlanConfig(plan).leadsPerRun;
+export const canUseSchedules = (plan: Plan) => getPlanConfig(plan).activeSchedules > 0;
 export const freeCapNotice = (cap: number) => `Free plan shows ${cap} leads per search. Upgrade to Pro for unlimited leads.`;
 
 const quotaLocks = new Map<number, Promise<void>>();
@@ -80,7 +85,7 @@ export async function getUsage(userId: number, connection: typeof db | PlanTrans
   if (!result) throw new Error("User not found.");
 
   const plan = getPlan(result);
-  const runsLimit = PLANS[plan].runsPerDay;
+  const runsLimit = getPlanConfig(plan).runsPerDay;
   return {
     plan,
     runsUsed: result.runsUsed,
@@ -112,4 +117,48 @@ export async function hasRequestedProAccess(userId: number): Promise<boolean> {
     .where(eq(proRequests.userId, userId))
     .limit(1);
   return Boolean(row);
+}
+
+/** Grant a 7-day Pro trial to a user (admin action). */
+export async function grantProTrial(userId: number, adminId: number) {
+  const trialEnd = new Date();
+  trialEnd.setUTCDate(trialEnd.getUTCDate() + 7);
+  await db
+    .update(users)
+    .set({
+      planTrialUntil: trialEnd,
+      trialGrantedBy: adminId,
+      planUpdatedAt: new Date(),
+    })
+    .where(eq(users.id, userId));
+}
+
+/** Revoke expired Pro trials (cron job). Returns count of revoked trials. */
+export async function revokeExpiredTrials(): Promise<number> {
+  const now = new Date();
+  const result = await db
+    .update(users)
+    .set({
+      planTrialUntil: null,
+      trialGrantedBy: null,
+      planUpdatedAt: now,
+    })
+    .where(and(eq(users.plan, "free"), lt(users.planTrialUntil, now)))
+    .returning({ id: users.id });
+  return result.length;
+}
+
+/** Get user with trial fields for feature flag checks. */
+export async function getUserWithTrial(userId: number) {
+  const [user] = await db
+    .select({
+      id: users.id,
+      plan: users.plan,
+      planTrialUntil: users.planTrialUntil,
+      trialGrantedBy: users.trialGrantedBy,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return user;
 }

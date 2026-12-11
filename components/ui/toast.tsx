@@ -231,4 +231,5 @@ export {
   createToastManager,
   toast,
   useToastManager,
+  ToastPrimitive,
 }

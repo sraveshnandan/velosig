@@ -5,6 +5,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, pipelines, businesses, leads, outreachLogs, type Pipeline } from "@/db";
 import { getDbUser } from "@/lib/businesses";
+import { canUseFeature } from "@/lib/feature-flags";
+
+const PRO_ERROR = "Pipeline automation is a Pro feature.";
 
 const pipelineSchema = z.object({
   id: z.string().uuid().optional(),
@@ -25,6 +28,7 @@ const pipelineSchema = z.object({
 export async function getPipelinesAction(businessId: string): Promise<{ pipelines: Pipeline[]; error?: string }> {
   const user = await getDbUser();
   if (!user) return { pipelines: [], error: "Unauthorized" };
+  if (!canUseFeature(user, "pipelineSync")) return { pipelines: [], error: PRO_ERROR };
 
   try {
     const biz = await db.query.businesses.findFirst({
@@ -48,6 +52,7 @@ export async function savePipelineAction(
 ): Promise<{ success: boolean; id?: string; error?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "pipelineSync")) return { success: false, error: PRO_ERROR };
 
   const parsed = pipelineSchema.safeParse(data);
   if (!parsed.success) {
@@ -150,6 +155,13 @@ export async function getPipelineMetricsAction(businessId: string): Promise<{
       error: "Unauthorized",
     };
   }
+  if (!canUseFeature(user, "pipelineSync")) {
+    return {
+      metrics: {},
+      summary: { totalSent: 0, totalReplied: 0, avgReplyRate: 0 },
+      error: PRO_ERROR,
+    };
+  }
 
   try {
     const biz = await db.query.businesses.findFirst({
@@ -220,6 +232,7 @@ export async function getPipelineMetricsAction(businessId: string): Promise<{
 export async function deletePipelineAction(id: string): Promise<{ success: boolean; error?: string }> {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "pipelineSync")) return { success: false, error: PRO_ERROR };
 
   try {
     const ownedBusinesses = db
@@ -244,6 +257,7 @@ export async function deletePipelineAction(id: string): Promise<{ success: boole
 export async function triggerPipelineDripAction(businessId: string) {
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
+  if (!canUseFeature(user, "pipelineSync")) return { success: false, error: PRO_ERROR };
 
   const biz = await db.query.businesses.findFirst({
     where: and(eq(businesses.id, businessId), eq(businesses.userId, user.id)),
