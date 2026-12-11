@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import Aurora from "@/components/Aurora";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -497,27 +498,30 @@ export function AssistantView({
             <MessageScrollerViewport className="px-4 py-6">
               <MessageScrollerContent className="mx-auto w-full max-w-3xl">
                 {messages.length === 0 ? (
-                  <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
-                    <AgentOrb />
-                    <h2 className="mt-6 text-2xl font-semibold tracking-tight">
-                      Hello {userName.split(" ")[0]}
-                    </h2>
-                    <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-                      Ask me about your leads, target companies, or outreach status — I can filter, inspect, and
-                      forward updates to your channels.
-                    </p>
-                    <div className="mt-6 grid w-full max-w-lg gap-2 sm:grid-cols-2">
-                      {QUICK.map((q) => (
-                        <button
-                          key={q.label}
-                          type="button"
-                          onClick={() => void send(q.prompt)}
-                          className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/70 px-3.5 py-2.5 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-card hover:text-foreground"
-                        >
-                          <q.icon className="size-3.5 shrink-0 text-primary" />
-                          <span className="truncate font-medium">{q.label}</span>
-                        </button>
-                      ))}
+                  <div className="relative flex min-h-[55vh] flex-col items-center justify-center text-center overflow-hidden">
+                    <Aurora className="absolute inset-0 opacity-40" />
+                    <div className="relative z-10">
+                      <AgentOrb />
+                      <h2 className="mt-6 text-2xl font-semibold tracking-tight">
+                        Hello {userName.split(" ")[0]}
+                      </h2>
+                      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+                        Ask me about your leads, target companies, or outreach status — I can filter, inspect, and
+                        forward updates to your channels.
+                      </p>
+                      <div className="mt-6 grid w-full max-w-lg gap-2 sm:grid-cols-2">
+                        {QUICK.map((q) => (
+                          <button
+                            key={q.label}
+                            type="button"
+                            onClick={() => void send(q.prompt)}
+                            className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/70 px-3.5 py-2.5 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-card hover:text-foreground"
+                          >
+                            <q.icon className="size-3.5 shrink-0 text-primary" />
+                            <span className="truncate font-medium">{q.label}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 ) : (
