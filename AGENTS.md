@@ -55,6 +55,12 @@ Scout is an autonomous AI Lead Generation & Intent Discovery Agent built with Ne
   ```
 - Free plan: 2 searches/day, 5 leads per search. Pro plan: 10 searches/day, unlimited leads per search (safety ceiling of 100 via `PRO_MAX_LEADS_PER_RUN`).
 
+### E. Impeccable Skill — Mandatory for New Generation
+- **Whenever generating something new with a user-visible/FE surface — new pages, components, dashboards, landing/marketing sections, forms, onboarding, empty states, redesigns, or design-system work — load and follow the `impeccable` skill before writing code.** It is installed globally for every agent at `~/.agents/skills/impeccable/` (source: `pbakaus/impeccable`, installed via `npx skills add pbakaus/impeccable -g`).
+- This includes when the user does not explicitly name the skill: any "build/create/redesign/polish/audit this UI" request triggers it automatically.
+- Backend-only changes (API routes, DB, jobs, agents with no UI surface) are exempt — the skill itself declares "Not for backend-only or non-UI tasks"; do not force UI patterns onto them.
+- The skill never overrides §2C safety rules or §4 verification/gates: its output still goes through evidence/proof steps and the human confirmation gate before any push.
+
 ---
 
 ## 3. The 5 Core Services & Implementation Protocol
