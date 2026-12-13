@@ -1,0 +1,13 @@
+{
+  "title": "Velosig — Find the signal",
+  "format": "1920x1080",
+  "fps": 30,
+  "scenes": [
+    {"id":"01-hook","duration":4,"narration":"What if your next buyer already asked in public? Velosig finds that signal and turns it into your next best lead."},
+    {"id":"02-discover","duration":7,"narration":"Monitor Reddit, Hacker News, GitHub, and more in one workspace. Recurring sweeps keep the signal moving while you focus on the work."},
+    {"id":"03-score","duration":7,"narration":"See why a conversation matters. Velosig ranks intent, preserves the original evidence, and surfaces the signals worth your time."},
+    {"id":"04-enrich","duration":6,"narration":"Move from an anonymous signal to useful context with verified company and contact details. No guessed email addresses."},
+    {"id":"05-draft","duration":6,"narration":"Draft a helpful, community-aware reply while keeping a human in control. Velosig saves drafts. It never auto-posts or sends outreach."},
+    {"id":"06-cta","duration":5,"narration":"Find the signal and make the next move. Use Velosig hosted for speed, or self-host it for control."}
+  ]
+}

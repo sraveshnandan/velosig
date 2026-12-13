@@ -28,6 +28,16 @@ This is a fictional example. In Velosig, open the original post, check the conte
 
 [![Velosig homepage with links to start free or see a walkthrough](docs/readme-hero.png)](https://velosig.vercel.app/)
 
+## Product demo
+
+See Velosig find public buying signals, prioritize evidence, enrich contact context and prepare a human-reviewed response in under 35 seconds.
+
+<video src="demo-output/velosig-demo-35s.mp4" poster="docs/readme-hero.png" controls muted playsinline preload="metadata" width="960">
+  <a href="demo-output/velosig-demo-35s.mp4">Download the Velosig product demo</a>
+</video>
+
+If your GitHub viewer does not render the embedded player, [open the MP4 directly](demo-output/velosig-demo-35s.mp4).
+
 ## From a website to a shortlist
 
 1. **Describe your customer.** Start with a website and review the inferred audience, pain points, competitors and search terms.
