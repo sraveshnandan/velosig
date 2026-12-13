@@ -41,3 +41,34 @@ The persistent search is the strongest long-term differentiator to test. For exa
 > Search for “uptime monitoring” and you’ll find people selling monitors. How do you find the engineer asking how to catch the next outage? Here’s how Velosig ranks those conversations, links to the original question and helps draft a reply. Try it hosted or run the app with your own Appwrite project.
 
 Pair the post with the demo and one link to the repository once it is publicly accessible.
+
+## Launch-channel checklist
+
+This is a prioritized working list, not a promise that every directory will produce traffic. Submit only after the hosted URL, repository URL, screenshots and the recorded walkthrough are stable. Keep one UTM-tagged URL per channel so activation can be measured.
+
+| Order | Channel | Best use for Velosig | What to prepare | Submission / posting link |
+| --- | --- | --- | --- | --- |
+| 1 | GitHub repository and Releases | Durable developer discovery, self-hosting and contributions | README hero, one-command Compose path, demo video, issue templates, release notes, topics and a security policy | [GitHub repository](https://github.com/sraveshnandan/velosig), [new release](https://github.com/sraveshnandan/velosig/releases/new), [topics](https://github.com/sraveshnandan/velosig/settings/topics) |
+| 2 | Product Hunt | Hosted launch and maker feedback | Product URL, tagline, logo, 3+ gallery images, launch tags, maker comment and demo video. Product Hunt requires a personal account and verified email; a hunter is optional. | [Submit a product](https://www.producthunt.com/launch), [official requirements](https://help.producthunt.com/en/articles/479557-how-to-post-a-product) |
+| 3 | Hacker News Show HN | Technical users who can try the product immediately | A human-written title and context, a working public demo, honest constraints and a maintainer ready to answer comments. Do not paste generated marketing copy. | [Show HN submission](https://news.ycombinator.com/submit), [guidelines](https://news.ycombinator.com/newsguidelines.html) |
+| 4 | Reddit communities | Problem-specific discovery and qualitative feedback | A native post for each community, a real example, disclosure that we built Velosig and a question. Check each community’s rules before posting; never cross-post the same ad. | [r/selfhosted](https://www.reddit.com/r/selfhosted/), [r/opensource](https://www.reddit.com/r/opensource/), [r/SaaS](https://www.reddit.com/r/SaaS/), [r/startups](https://www.reddit.com/r/startups/) |
+| 5 | Indie Hackers | Founder story, build-in-public feedback and launch discussion | A short origin story, one measurable workflow, screenshots and a specific question. Follow up with outcomes instead of repeatedly reposting the URL. | [Indie Hackers](https://www.indiehackers.com/), [product submission discussion](https://www.indiehackers.com/post/have-you-built-a-product-submit-it-to-inide-need-PbeqJ42XytfYpLvyThYR) |
+| 6 | Peerlist Launchpad | Builder audience and a time-boxed launch | One-sentence value proposition, logo, screenshots, hosted URL and a launch-day comment plan. | [Peerlist Launchpad](https://peerlist.io/launchpad) |
+| 7 | BetaList | Early adopters while hosted access is still being refined | A real landing page on the project domain, concise description and early-access CTA. BetaList says submissions are paid and requires a working site, so approve the spend first. | [Submit to BetaList](https://betalist.com/submissions/new), [criteria](https://betalist.com/criteria), [submission help](https://betalist.com/help/) |
+| 8 | AlternativeTo | Search demand from people looking for alternatives | Category, screenshots, pricing, supported platforms and accurate alternatives. Verify the email before suggesting the app or alternatives. | [AlternativeTo FAQ](https://alternativeto.net/faq//) |
+| 9 | awesome-selfhosted | High-intent self-hosting users | A stable release, license, public source, concise description, dependencies and a maintained Compose path. Submit a focused PR and follow the list’s format. | [Contribution guide](https://github.com/awesome-selfhosted/awesome-selfhosted-data/blob/master/CONTRIBUTING.md) |
+| 10 | Dev.to and Hashnode | Searchable technical education rather than an advertisement | A tutorial such as “build a safe intent-monitoring workflow,” architecture diagram, limitations and a canonical link. | [Dev.to](https://dev.to/), [Hashnode](https://hashnode.com/) |
+| 11 | YouTube, X and LinkedIn | Reusable video distribution and founder-led trust | The MP4 walkthrough, a 15–30 second cut, captions, transcript, thumbnail and separate copy for developers and revenue teams. | [YouTube Studio](https://studio.youtube.com/), [X](https://x.com/compose/post), [LinkedIn](https://www.linkedin.com/feed/) |
+| 12 | Appwrite and Next.js communities | Ecosystem credibility and implementation feedback | A technical write-up showing the Appwrite auth/database boundary, deployment variables and the security model. Ask for review; do not frame it as an endorsement. | [Appwrite community](https://appwrite.io/discord), [Next.js discussions](https://github.com/vercel/next.js/discussions) |
+
+### Recommended order
+
+Publish the GitHub release and documentation first, then submit to Peerlist and Indie Hackers for feedback. Use that feedback to remove setup friction before Product Hunt. Post Show HN only when an unauthenticated visitor can understand the product and a signed-in visitor can complete one safe search. Treat Reddit as a set of conversations, not a broadcast channel. BetaList is optional because it is paid. AlternativeTo and awesome-selfhosted are evergreen listings that should follow a stable release rather than a launch-day rush.
+
+### Submission kit to prepare once
+
+- One-line: “Find public buying signals, verify the contact path and draft a helpful response—with hosted or self-hosted deployment.”
+- Short description: “Velosig monitors public conversations across Reddit, Hacker News, GitHub and other sources, ranks intent, links every lead to its evidence and keeps outreach as human-reviewed drafts.”
+- Assets: square logo, 1280×720 hero image, three product screenshots, the MP4 walkthrough, captions/transcript and a public demo URL.
+- Proof: one fictional or permission-cleared buyer question, its source link, the score explanation and the resulting draft.
+- Trust: license, self-hosting prerequisites, data-retention statement, security policy, support contact and an explicit note that Velosig never auto-posts or sends outreach.
