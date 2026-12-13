@@ -3,20 +3,33 @@ const BASE_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https:/
 export const VELOSIG_ORG_SCHEMA = {
   "@context": "https://schema.org",
   "@type": "Organization",
+  "@id": `${BASE_URL}#organization`,
   name: "Velosig",
   url: BASE_URL,
   logo: `${BASE_URL}/icon.svg`,
   description:
     "Autonomous AI intent discovery, B2B de-anonymization, and 90/10 human-approved outreach platform.",
+  sameAs: ["https://github.com/sraveshnandan/velosig"],
 };
 
 export const VELOSIG_SOFTWARE_SCHEMA = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
+  "@id": `${BASE_URL}#software`,
   name: "Velosig",
   operatingSystem: "Web",
   applicationCategory: "BusinessApplication",
   url: BASE_URL,
+  image: `${BASE_URL}/opengraph-image.png`,
+  publisher: { "@id": `${BASE_URL}#organization` },
+  featureList: [
+    "Public buying-intent discovery",
+    "Intent scoring with source evidence",
+    "B2B contact-path verification",
+    "Competitor post engager monitoring",
+    "Human-reviewed 90/10 outreach drafts",
+    "Hosted and self-hosted deployment",
+  ],
   description:
     "Monitors Reddit, X, Hacker News, GitHub, Bluesky, and competitor posts to qualify high-intent buyers, verify B2B emails, and draft 90/10 human-approved outreach.",
   offers: {
@@ -37,7 +50,7 @@ export const VELOSIG_FAQ_SCHEMA = {
       name: "Does Velosig auto-post comments or send cold DMs without my permission?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Never. Velosig is 100% read-only during discovery. Every reply, email, and X DM is saved as a draft for explicit human review.",
+        text: "Velosig never auto-posts social replies or auto-sends X DMs. Social drafts and X DMs require explicit human review. Email pipelines can send only when the workspace owner enables and configures them.",
       },
     },
     {
@@ -65,6 +78,18 @@ export const VELOSIG_FAQ_SCHEMA = {
       },
     },
   ],
+};
+
+export const VELOSIG_WEBSITE_SCHEMA = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": `${BASE_URL}#website`,
+  name: "Velosig",
+  url: BASE_URL,
+  description:
+    "AI buyer-intent discovery and lead operations for teams that want evidence-backed, human-reviewed outreach.",
+  publisher: { "@id": `${BASE_URL}#organization` },
+  inLanguage: "en-US",
 };
 
 export function JsonLd({ data }: { data: Record<string, unknown> }) {

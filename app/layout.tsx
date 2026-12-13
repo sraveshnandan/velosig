@@ -36,12 +36,32 @@ export const metadata: Metadata = {
     description:
       "Detect live buying intent across Reddit, X, Hacker News, GitHub & competitor posts—with zero auto-spam.",
     url: APP_URL,
+    images: [
+      {
+        url: "/opengraph-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Velosig finds public buying signals and prepares human-reviewed outreach",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Velosig — Autonomous AI Intent & Lead Operations",
     description:
       "Detect live buying intent across Reddit, X, Hacker News, GitHub & competitor posts—with zero auto-spam.",
+    images: ["/opengraph-image.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
   icons: {
     icon: "/icon.svg",

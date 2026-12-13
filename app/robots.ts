@@ -41,7 +41,17 @@ export default function robots(): MetadataRoute.Robots {
         disallow: PRIVATE_DISALLOW,
       },
       {
-        userAgent: ["OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"],
+        userAgent: [
+          "OAI-SearchBot",
+          "GPTBot",
+          "ChatGPT-User",
+          "PerplexityBot",
+          "Perplexity-User",
+          "ClaudeBot",
+          "Claude-SearchBot",
+          "Claude-User",
+          "Google-Extended",
+        ],
         allow: PUBLIC_ALLOW,
         disallow: PRIVATE_DISALLOW,
       },

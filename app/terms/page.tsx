@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SaasNavbar, SaasFooter } from "@/components/app/saas-shell";
 import { getCurrentUser } from "@/lib/auth";
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description:
+    "Read the Velosig terms for AI-assisted lead discovery, human-reviewed outreach, integrations, quotas and responsible use.",
+  alternates: { canonical: "/terms" },
+};
 
 export default async function TermsPage() {
   const user = await getCurrentUser();

@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SaasNavbar, SaasFooter } from "@/components/app/saas-shell";
 import { getCurrentUser } from "@/lib/auth";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description:
+    "Learn how Velosig handles public buying-intent data, workspace data, integrations, AI processing, retention and deletion requests.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default async function PrivacyPage() {
   const user = await getCurrentUser();
