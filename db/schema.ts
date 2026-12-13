@@ -276,6 +276,10 @@ export const leads = pgTable(
     personName: text("person_name"),
     username: text("username"),
     profileUrl: text("profile_url"),
+    // Public avatar/post-media URLs captured from source APIs or the page DOM
+    // (never LLM-invented). Null when the platform exposes none (e.g. HN).
+    authorImageUrl: text("author_image_url"),
+    postImageUrl: text("post_image_url"),
     role: text("role"),
     company: text("company"),
     companyDomain: text("company_domain"),
@@ -295,7 +299,7 @@ export const leads = pgTable(
     searchScope: searchScope("search_scope").notNull().default("all"),
     drafts: jsonb("drafts").$type<LeadDrafts>(),
     source: leadSource("source").notNull().default("web"),
-    // Short note on what the computer agent saw on screen (no images are stored).
+    // Short note on what the computer agent saw on screen (no image binaries are stored).
     screenshotNote: text("screenshot_note"),
     // Free-form note a human/agent keeps on the lead (record maintenance).
     notes: text("notes"),

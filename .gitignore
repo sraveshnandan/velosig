@@ -38,3 +38,10 @@ next-env.d.ts
 
 /public
 /.kilo
+.env.selfhost
+.env.test
+
+# Local planning and legacy setup notes
+/PHASE1_SELF_HOSTED_PLAN.md
+/SETUP.md
+/TODO.md

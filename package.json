@@ -9,10 +9,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:deps": "node scripts/check-deps.mjs",
+    "security:check": "node scripts/security-check.mjs",
     "test:llm": "node --conditions=react-server scripts/test-llm-resilience.ts",
     "test:assistant": "node --conditions=react-server scripts/test-assistant-byok.ts",
     "test:search-signals": "node --experimental-strip-types scripts/test-search-signals.ts",
-    "verify": "pnpm run check:deps && pnpm run test:llm && pnpm run test:assistant && pnpm run test:search-signals && pnpm run lint && pnpm run typecheck && pnpm run build",
+    "verify": "pnpm run check:deps && pnpm run security:check && pnpm run test:llm && pnpm run test:assistant && pnpm run test && pnpm run test:scripts && pnpm run test:search-signals && pnpm run lint && pnpm run typecheck && pnpm run build",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
@@ -21,7 +22,9 @@
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
-    "db:migrate:docker": "docker compose --env-file .env.test run --rm -w /app app npx drizzle-kit migrate --config=drizzle.config.ts"
+    "db:migrate:docker": "docker compose --env-file .env.test run --rm -w /app app npx drizzle-kit migrate --config=drizzle.config.ts",
+    "test": "vitest run",
+    "test:scripts": "node --experimental-strip-types scripts/test-guardrails.ts && node --experimental-strip-types scripts/test-phase1-alerts.ts && node --experimental-strip-types scripts/test-phase2-shadowban.ts && node --experimental-strip-types scripts/test-phase4-enrichment.ts && node --experimental-strip-types scripts/test-phase5-budgeting.ts && node --experimental-strip-types scripts/test-phase6-pipelines.ts && node --experimental-strip-types scripts/test-phase7-replies-templates.ts && node --experimental-strip-types scripts/test-phase9-audit-metrics-drip.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -76,6 +79,7 @@
     "eslint-config-next": "^16.2.6",
     "shadcn": "^4.19.0",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^5.1.2"
   }
 }

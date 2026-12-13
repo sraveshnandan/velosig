@@ -742,6 +742,8 @@ ${brief}`;
           personName: q.personName,
           username: c.author ?? q.username,
           profileUrl,
+          authorImageUrl: safeUrl(c.authorImageUrl),
+          postImageUrl: safeUrl(c.postImageUrl),
           role: q.role,
           company: q.company,
           companyDomain: companyDomain && companyDomain !== ownHost ? companyDomain : null,

@@ -107,6 +107,8 @@ const personSchema = z.object({
   personName: optStr,
   username: optStr,
   profileUrl: optStr,
+  authorImageUrl: optStr,
+  postImageUrl: optStr,
   postUrl: optStr,
   excerpt: optStr,
   postedAt: optStr,
@@ -554,7 +556,15 @@ ${this.brief}`,
             }
             continue;
           }
-          const person: Person = { ...p, who: "author", postUrl, profileUrl: this.knownUrl(p.profileUrl, page) ?? authorProfileFromPost(postUrl) };
+          const matched = page.items.find((i) => normalizeUrl(i.url) === normalizeUrl(postUrl));
+          const person: Person = {
+            ...p,
+            who: "author",
+            postUrl,
+            profileUrl: this.knownUrl(p.profileUrl, page) ?? authorProfileFromPost(postUrl),
+            authorImageUrl: matched?.authorImageUrl ?? p.authorImageUrl,
+            postImageUrl: matched?.postImageUrl ?? p.postImageUrl,
+          };
           if (p.isLead) await this.saveLead(person, s.platform, `Found in ${where}`);
           if (this.reserved >= this.leadCap) break;
           // Open the post anyway: full text, plus commenters who may be leads too.
@@ -667,7 +677,10 @@ ${this.brief}`,
           const note = p.who === "commenter" ? `Commented on ${threadUrl}` : "Author of the post";
           // A commenter's date unknown → the post's date bounds it (comments are never older than the post).
           const postedAt = p.postedAt ?? (p.who === "author" ? threadDate : null);
-          if (await this.saveLead({ ...p, postUrl, profileUrl, postedAt }, platform, note, page.text, threadUrl, recentPost)) found++;
+          const matched =
+            page.items.find((i) => normalizeUrl(i.url) === normalizeUrl(postUrl)) ??
+            (profileUrl ? page.items.find((i) => i.authorUrl && normalizeUrl(i.authorUrl) === normalizeUrl(profileUrl)) : undefined);
+          if (await this.saveLead({ ...p, postUrl, profileUrl, postedAt, authorImageUrl: matched?.authorImageUrl ?? p.authorImageUrl, postImageUrl: matched?.postImageUrl ?? p.postImageUrl }, platform, note, page.text, threadUrl, recentPost)) found++;
         }
         await this.report({
           thinking: found
@@ -781,6 +794,8 @@ ${this.brief}`,
       personName: item.name,
       username: item.author,
       profileUrl: item.authorUrl,
+      authorImageUrl: item.authorImageUrl ?? null,
+      postImageUrl: item.postImageUrl ?? null,
       postUrl: item.url,
       excerpt: clip(item.text, 300),
       postedAt: item.time,
@@ -1149,6 +1164,8 @@ Reply with ONLY JSON: {"blocked":"login"|"captcha"|"verification"|null,"personNa
         personName: p.personName && clip(p.personName, 120),
         username: p.username && clip(p.username, 120),
         profileUrl,
+        authorImageUrl: safeUrl(p.authorImageUrl),
+        postImageUrl: safeUrl(p.postImageUrl),
         role: p.role && clip(p.role, 120),
         company: p.company && clip(p.company, 120),
         companyDomain,

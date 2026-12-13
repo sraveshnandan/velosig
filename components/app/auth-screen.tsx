@@ -17,7 +17,7 @@ const GoogleIcon = () => (
   </svg>
 );
 
-const inputClass = "h-11 pl-10 text-sm";
+const inputClass = "h-11 pl-10 text-base sm:text-sm";
 
 function parseUrlError(raw: string | null): string | null {
   if (!raw) return null;
@@ -50,9 +50,9 @@ export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"
         className="pointer-events-none absolute inset-0 bg-grid opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_15%,transparent_75%)]"
       />
 
-      <div className="relative grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+      <div className="relative grid min-h-dvh grid-cols-1 lg:grid-cols-[1fr_1.1fr]">
         {/* Form column */}
-        <div className="relative flex flex-col px-4 py-6 sm:px-10">
+        <div className="relative flex min-w-0 flex-col px-4 py-6 sm:px-10">
           <div className="flex items-center justify-between">
             <Link href="/" aria-label="Velosig home"><Logo /></Link>
             <Link
@@ -64,8 +64,8 @@ export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"
           </div>
 
           <div className="flex flex-1 items-center justify-center py-12">
-            <div className="w-full max-w-[440px] animate-rise">
-              <div className="rounded-[26px] border border-white/[0.1] bg-[#0b100e]/80 p-7 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
+            <div className="w-full min-w-0 max-w-[440px] animate-rise">
+              <div className="rounded-[26px] border border-white/[0.1] bg-[#0b100e]/80 p-5 min-[375px]:p-7 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
                 <span className="app-eyebrow">{isSignUp ? "Free plan · no card" : "Account access"}</span>
                 <h1 className="mt-5 text-4xl font-medium leading-[1.05] tracking-[-0.045em]">
                   {isSignUp ? (
@@ -90,7 +90,7 @@ export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"
 
                 {process.env.NODE_ENV !== "production" && (
                   <form action={devSignInAction} className="mt-2.5">
-                    <Button type="submit" variant="secondary" className="w-full text-xs font-semibold">
+                    <Button type="submit" variant="secondary" className="h-auto min-h-9 w-full whitespace-normal py-2 text-xs font-semibold">
                       ⚡ 1-Click Dev Sign-In (Sravesh Nandan)
                     </Button>
                   </form>
@@ -132,7 +132,7 @@ export function AuthScreen({ mode, initialError }: { mode: "sign-in" | "sign-up"
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-[#9da3a0] transition-colors hover:bg-white/5 hover:text-[#f2f4f3]"
+                      className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-[#9da3a0] transition-colors hover:bg-white/5 hover:text-[#f2f4f3]"
                     >
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>

@@ -1,0 +1,15 @@
+.git
+.github
+.agents
+.claude
+.kilo
+appwrite.config.json
+.next
+node_modules
+.env*
+*.tsbuildinfo
+*.log
+coverage
+docs
+.vercel
+*.pem

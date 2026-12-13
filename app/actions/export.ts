@@ -10,6 +10,7 @@ import {
   pushToGenericWebhook,
   type OutboundLeadPayload,
 } from "@/lib/integrations/outbound";
+import { isSafeWebhookUrl } from "@/lib/alerts/shared";
 
 const pushSchema = z.object({
   leadId: z.string().uuid(),
@@ -81,6 +82,7 @@ export async function pushLeadAction(input: z.infer<typeof pushSchema>): Promise
 
   if (target === "webhook") {
     if (!webhookUrl) return { ok: false, error: "Webhook URL is required." };
+    if (!isSafeWebhookUrl(webhookUrl)) return { ok: false, error: "Webhook URL is not allowed." };
     return pushToGenericWebhook(payload, webhookUrl);
   }
 

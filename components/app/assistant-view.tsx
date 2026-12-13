@@ -7,10 +7,11 @@ import {
   Bot,
   Building2,
   CheckCircle2,
+  ChevronDown,
   Flame,
   Inbox,
   Loader2,
-  Mic,
+  History,
   MoreVertical,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import Aurora from "@/components/Aurora";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -101,9 +103,11 @@ type AssistantEvent =
   | { type: "error"; error: string }
   | { type: "done" };
 
+const HOT_PROMPT = "Show leads with a score of 85 or higher";
+
 const TABS = [
   { label: "Leads", prompt: "Show my highest-scoring leads" },
-  { label: "Hot", prompt: "Show leads with a score of 85 or higher" },
+  { label: "Hot", prompt: HOT_PROMPT },
   { label: "Companies", prompt: "Show target companies and startups in my leads" },
   { label: "Uncontacted", prompt: "Which leads haven't been contacted yet?" },
 ];
@@ -151,6 +155,7 @@ export function AssistantView({
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [modelOptions, setModelOptions] = useState<AssistantModelOption[]>([
     { id: "auto", label: "Auto (Best available)", providerLabel: "Velosig Routing", source: "auto" },
@@ -314,15 +319,60 @@ export function AssistantView({
     }
   }
 
+  const historyList = (
+    <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+      {conversations.map((c) => (
+        <div
+          key={c.id}
+          className={cn(
+            "group flex items-center gap-1.5 rounded-xl px-1.5 py-1.5 transition-colors",
+            activeId === c.id ? "bg-secondary/90" : "hover:bg-secondary/50"
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryOpen(false);
+              void load(c.id);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          >
+            <Avatar size="sm">
+              <AvatarFallback className="border border-primary/25 bg-primary/15 text-[10px] font-semibold text-primary">
+                {initials(c.title || "Chat")}
+              </AvatarFallback>
+            </Avatar>
+            <span className="truncate text-xs text-foreground/90">{c.title || "Untitled"}</span>
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 outline-none transition-opacity hover:bg-background group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label="Chat options"
+            >
+              <MoreVertical className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="destructive" onClick={() => void removeConversation(c.id)}>
+                <Trash2 className="size-3.5" /> Delete chat
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ))}
+      {!conversations.length && <p className="px-3 py-1 text-[11px] text-muted-foreground">No chats yet.</p>}
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 overflow-hidden rounded-2xl border border-border/80 bg-background shadow-sm">
+      <h1 className="sr-only">Velosig Assistant</h1>
       {/* Sidebar — Chats */}
       <aside
         className={cn(
-          "hidden shrink-0 flex-col border-r border-border/70 bg-sidebar/60 transition-[width,opacity] duration-200 md:flex",
+          "hidden shrink-0 flex-col border-r border-border/70 bg-sidebar/60 transition-[width,opacity] duration-200 lg:flex",
           sidebarOpen ? "w-64 opacity-100" : "w-0 overflow-hidden border-r-0 opacity-0 pointer-events-none"
         )}
-        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
       >
         <div className="flex items-center justify-between border-b border-border/60 px-3 py-3">
           <div className="flex items-center gap-2">
@@ -350,50 +400,13 @@ export function AssistantView({
         <div className="px-4 pb-1.5 pt-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
           Conversations
         </div>
-        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
-          {conversations.map((c) => (
-            <div
-              key={c.id}
-              className={cn(
-                "group flex items-center gap-1.5 rounded-xl px-1.5 py-1.5 transition-colors",
-                activeId === c.id ? "bg-secondary/90" : "hover:bg-secondary/50"
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => void load(c.id)}
-                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              >
-                <Avatar size="sm">
-                  <AvatarFallback className="border border-primary/25 bg-primary/15 text-[10px] font-semibold text-primary">
-                    {initials(c.title || "Chat")}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="truncate text-xs text-foreground/90">{c.title || "Untitled"}</span>
-              </button>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-background group-hover:opacity-100 focus-visible:opacity-100"
-                  aria-label="Chat options"
-                >
-                  <MoreVertical className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem variant="destructive" onClick={() => void removeConversation(c.id)}>
-                    <Trash2 className="size-3.5" /> Delete chat
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          ))}
-          {!conversations.length && <p className="px-3 py-1 text-[11px] text-muted-foreground">No chats yet.</p>}
-        </div>
+        {historyList}
       </aside>
 
       {/* Main Agent Surface */}
-      <div className="flex min-w-0 flex-1 flex-col bg-background">
+      <div className="@container flex min-w-0 flex-1 flex-col bg-background">
         {/* Top bar */}
-        <div className="flex items-center gap-3 border-b border-border/60 bg-card/40 px-3 py-2.5 backdrop-blur-md sm:px-4">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-card/40 px-2 py-2 backdrop-blur-md @lg:px-4">
           {!sidebarOpen && (
             <Button
               variant="ghost"
@@ -401,19 +414,22 @@ export function AssistantView({
               onClick={() => setSidebarOpen(true)}
               title="Expand sidebar"
               aria-label="Expand sidebar"
-              className="hidden md:inline-flex"
+              className="hidden lg:inline-flex"
             >
               <PanelLeftOpen className="size-4" />
             </Button>
           )}
-          <div className="flex items-center gap-2 md:hidden">
-            <div className="grid size-6 place-items-center rounded-md border border-primary/30 bg-primary/15 text-primary">
-              <Bot className="size-3.5" />
-            </div>
-            <span className="text-sm font-semibold">Agent</span>
-          </div>
+          <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+            <SheetTrigger aria-label="Chat history" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-secondary lg:hidden">
+              <History className="size-4" />
+            </SheetTrigger>
+            <SheetContent side="left" className="pb-4">
+              <SheetTitle className="px-4 pt-4">Conversations</SheetTitle>
+              {historyList}
+            </SheetContent>
+          </Sheet>
 
-          <div className="mx-auto hidden items-center gap-1 rounded-full border border-border/70 bg-secondary/40 p-1 md:flex">
+          <div className="mx-auto hidden items-center gap-1 rounded-full border border-border/70 bg-secondary/40 p-1 @min-[46rem]:flex">
             {TABS.map((t) => (
               <button
                 key={t.label}
@@ -432,7 +448,7 @@ export function AssistantView({
             ))}
           </div>
 
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="ml-auto flex min-w-0 items-center gap-2">
             <Select
               value={selectedModelId}
               onValueChange={(val) => {
@@ -441,8 +457,10 @@ export function AssistantView({
                 if (typeof window !== "undefined") window.localStorage.setItem("velosig_assistant_model", val);
               }}
             >
-              <SelectTrigger className="h-8 w-44 rounded-full text-xs sm:w-52" aria-label="Select AI model">
-                <SelectValue placeholder="Auto (Best available)" />
+              <SelectTrigger className="h-9 w-52 min-w-0 rounded-full text-xs" aria-label="Select AI model">
+                <SelectValue className="min-w-0">
+                  <span className="truncate">{modelOptions.find((option) => option.id === selectedModelId)?.label ?? "Auto (Best available)"}</span>
+                </SelectValue>
               </SelectTrigger>
               <SelectContent align="end">
                 <SelectGroup>
@@ -481,10 +499,10 @@ export function AssistantView({
                 )}
               </SelectContent>
             </Select>
-            <Button variant="outline" size="sm" onClick={newChat} className="hidden rounded-full sm:inline-flex">
-              <Plus className="size-3.5" /> New chat
+            <Button variant="outline" size="sm" onClick={newChat} aria-label="New chat" className="size-9 rounded-full @md:h-9 @md:w-auto">
+              <Plus className="size-3.5" /> <span className="hidden @md:inline">New chat</span>
             </Button>
-            <Avatar size="sm">
+            <Avatar size="sm" className="hidden @md:flex">
               <AvatarFallback className="border border-border bg-secondary text-[10px]">
                 {initials(userName)}
               </AvatarFallback>
@@ -495,7 +513,7 @@ export function AssistantView({
         {/* BeUI MessageScroller Thread */}
         <MessageScrollerProvider>
           <MessageScroller className="min-h-0 flex-1">
-            <MessageScrollerViewport className="px-4 py-6">
+            <MessageScrollerViewport className="px-2 py-4 @md:px-4 @md:py-6">
               <MessageScrollerContent className="mx-auto w-full max-w-3xl">
                 {messages.length === 0 ? (
                   <div className="relative flex min-h-[55vh] flex-col items-center justify-center text-center overflow-hidden">
@@ -509,7 +527,7 @@ export function AssistantView({
                         Ask me about your leads, target companies, or outreach status — I can filter, inspect, and
                         forward updates to your channels.
                       </p>
-                      <div className="mt-6 grid w-full max-w-lg gap-2 sm:grid-cols-2">
+                      <div className="mt-6 grid w-full max-w-lg gap-2 @md:grid-cols-2">
                         {QUICK.map((q) => (
                           <button
                             key={q.label}
@@ -668,7 +686,7 @@ export function AssistantView({
         </MessageScrollerProvider>
 
         {/* Composer */}
-        <div className="border-t border-border/50 bg-background/80 px-4 pb-4 pt-3 backdrop-blur-md">
+        <div className="shrink-0 border-t border-border/50 bg-background/80 p-2 @lg:px-4 @lg:pb-4 @lg:pt-3 backdrop-blur-md">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -681,17 +699,36 @@ export function AssistantView({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void send();
                   }
                 }}
+                aria-label="Message Velosig Agent"
                 rows={1}
                 placeholder="Ask about leads, target companies, or outreach…"
-                className="max-h-40 min-h-[44px] px-4 pt-3.5 text-sm"
+                className="max-h-[min(10rem,22dvh)] min-h-[44px] px-4 pt-3.5 text-base sm:text-sm"
               />
               <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2 pt-1">
-                <div className="flex flex-wrap items-center gap-0.5">
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={busy}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs hover:bg-secondary @min-[46rem]:hidden"
+                  >
+                    <Sparkles className="size-3.5 text-primary" /> Quick actions <ChevronDown className="size-3.5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" side="top" className="w-52">
+                    {QUICK.map((q) => (
+                      <DropdownMenuItem key={q.label} onClick={() => void send(q.prompt)}>
+                        <q.icon className="size-4" /> {q.label}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuItem onClick={() => void send(HOT_PROMPT)}>
+                      <Flame className="size-4" /> Hot leads
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <div className="hidden min-w-0 items-center gap-0.5 @min-[46rem]:flex">
                   {QUICK.map((q) => (
                     <InputGroupButton
                       key={q.label}
@@ -707,14 +744,11 @@ export function AssistantView({
                   ))}
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button type="button" variant="ghost" size="icon-sm" title="Voice input (coming soon)">
-                    <Mic className="size-4" />
-                  </Button>
                   <Button
                     type="submit"
                     size="icon-sm"
                     disabled={busy || !input.trim()}
-                    className="rounded-full bg-primary text-primary-foreground hover:bg-primary/85"
+                    className="size-9 rounded-full bg-primary text-primary-foreground hover:bg-primary/85"
                     title="Send"
                   >
                     {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
@@ -722,7 +756,7 @@ export function AssistantView({
                 </div>
               </InputGroupAddon>
             </InputGroup>
-            <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground">
+            <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] [@media(max-height:32rem)]:hidden text-muted-foreground">
               <Sparkles className="size-3 text-primary" />
               Velosig Agent · Public data &amp; human-approved outreach.
             </p>

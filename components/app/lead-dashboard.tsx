@@ -15,6 +15,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { PageHeader, PageShell, Section } from "@/components/app/page-placeholder";
 import { PlatformIcon, ScoreBadge, platformMeta } from "@/components/app/brand";
+import { LeadAvatar } from "@/components/app/lead-media";
 import { GenerateLeadsMenu } from "@/components/app/generate-leads-menu";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
 import type { DashboardData } from "@/lib/leads";
@@ -123,28 +124,28 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
           </div>
 
           <Section title="Pipeline Analytics">
-            <div className="grid grid-cols-2 gap-4 p-4">
+            <div className="grid grid-cols-2 gap-2 p-3 sm:gap-4 sm:p-4 lg:grid-cols-4">
               <div className="app-stat">
-                <p className="text-xs text-muted-foreground">Outreached</p>
+                <p className="text-xs text-muted-foreground">Contacted</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.outreached ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">of leads contacted</p>
+                <p className="text-xs text-muted-foreground">leads</p>
               </div>
               <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Replies</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.replies ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">received</p>
+                <p className="text-xs text-muted-foreground">received</p>
               </div>
               <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Response Rate</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">
                   {data.pipeline?.responseRate ?? 0}%
                 </p>
-                <p className="text-xs text-muted-foreground/50">average</p>
+                <p className="text-xs text-muted-foreground">average</p>
               </div>
               <div className="app-stat">
-                <p className="text-xs text-muted-foreground">Step 2 Drip</p>
+                <p className="text-xs text-muted-foreground">Follow-ups</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.step2Sent ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">follow-ups sent</p>
+                <p className="text-xs text-muted-foreground">sent</p>
               </div>
             </div>
           </Section>
@@ -159,10 +160,17 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
             <ul className="divide-y divide-border/60">
               {data.recent.map((l) => (
                 <li key={l.id}>
-                  <Link href="/leads" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
-                    <PlatformIcon platform={l.platform} />
-                    <div className="w-44 min-w-0 shrink-0">
-                      <p className="truncate text-sm font-medium">{l.personName || l.username || "Anonymous"}</p>
+                  <Link href={`/leads?lead=${encodeURIComponent(l.id)}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
+                    <LeadAvatar name={l.personName || l.username || "Anonymous"} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
+                    <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
+                      <p className="truncate text-sm font-medium">
+                        {l.personName || l.username || "Anonymous"}
+                        {l.id.startsWith("mock-") && (
+                          <span className="ml-1.5 inline-flex items-center rounded bg-secondary px-1.5 py-0.5 align-middle text-[10px] font-medium text-muted-foreground">
+                            Sample
+                          </span>
+                        )}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {[l.role, l.company].filter(Boolean).join(" · ") || platformMeta[l.platform]?.label}
                       </p>

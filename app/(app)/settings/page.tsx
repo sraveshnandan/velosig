@@ -51,7 +51,8 @@ export default async function SettingsPage() {
         image: dbUser?.image ?? null,
         plan: dbUser?.plan ?? "free",
         planTrialUntil: dbUser?.planTrialUntil ?? null,
-        apiKeys: dbUser?.apiKeys ?? {},
+        // Only send presence metadata to the browser. Stored credential material stays server-side.
+        apiKeys: Object.fromEntries(Object.keys(dbUser?.apiKeys ?? {}).map((provider) => [provider, "configured"])),
       }}
       connectedCount={connectedCount}
       businesses={businesses}

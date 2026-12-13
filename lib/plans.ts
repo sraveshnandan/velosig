@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, leadRuns, proRequests, users } from "@/db";
+import { getEffectivePlan } from "@/lib/feature-flags";
 export type User = typeof users.$inferSelect;
 
 export const PLANS = {
@@ -28,7 +29,9 @@ export type Usage = {
   leadsPerRunLimit: number | null;
 };
 
-export const getPlan = (user: Pick<User, "plan">) => user.plan;
+export function getPlan(user: Pick<User, "plan" | "planTrialUntil">, now = new Date()): Plan {
+  return getEffectivePlan(user, now) === "free" ? "free" : "pro";
+}
 export const leadCapFor = (plan: Plan) => getPlanConfig(plan).leadsPerRun;
 export const canUseSchedules = (plan: Plan) => getPlanConfig(plan).activeSchedules > 0;
 export const freeCapNotice = (cap: number) => `Free plan shows ${cap} leads per search. Upgrade to Pro for unlimited leads.`;
@@ -75,6 +78,7 @@ export async function getUsage(userId: number, connection: typeof db | PlanTrans
   await expireStaleLeadRuns(eq(leadRuns.userId, userId), connection, now);
   const [result] = await connection.select({
     plan: users.plan,
+    planTrialUntil: users.planTrialUntil,
     runsUsed: count(leadRuns.id),
   }).from(users).leftJoin(leadRuns, and(
     eq(leadRuns.userId, users.id),
@@ -84,7 +88,7 @@ export async function getUsage(userId: number, connection: typeof db | PlanTrans
   )).where(eq(users.id, userId)).groupBy(users.id);
   if (!result) throw new Error("User not found.");
 
-  const plan = getPlan(result);
+  const plan = getPlan(result, now);
   const runsLimit = getPlanConfig(plan).runsPerDay;
   return {
     plan,
@@ -123,6 +127,8 @@ export async function hasRequestedProAccess(userId: number): Promise<boolean> {
 export async function grantProTrial(userId: number, adminId: number) {
   const trialEnd = new Date();
   trialEnd.setUTCDate(trialEnd.getUTCDate() + 7);
+  const current = await getUserWithTrial(userId);
+  if (current?.planTrialUntil && current.planTrialUntil >= trialEnd) return;
   await db
     .update(users)
     .set({

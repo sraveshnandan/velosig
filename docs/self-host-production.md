@@ -1,3 +1,5 @@
+> **Historical reference.** For the current Appwrite container, follow the [self-host guide](self-host.md). The older PostgreSQL, installer and authentication steps below do not apply to this deployment.
+
 # Production Self-Hosting Guide
 
 This guide covers hardening Scout for production use on your own infrastructure.

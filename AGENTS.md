@@ -55,6 +55,12 @@ Scout is an autonomous AI Lead Generation & Intent Discovery Agent built with Ne
   ```
 - Free plan: 2 searches/day, 5 leads per search. Pro plan: 10 searches/day, unlimited leads per search (safety ceiling of 100 via `PRO_MAX_LEADS_PER_RUN`).
 
+### E. Impeccable Skill — Mandatory for New Generation
+- **Whenever generating something new with a user-visible/FE surface — new pages, components, dashboards, landing/marketing sections, forms, onboarding, empty states, redesigns, or design-system work — load and follow the `impeccable` skill before writing code.** It is installed globally for every agent at `~/.agents/skills/impeccable/` (source: `pbakaus/impeccable`, installed via `npx skills add pbakaus/impeccable -g`).
+- This includes when the user does not explicitly name the skill: any "build/create/redesign/polish/audit this UI" request triggers it automatically.
+- Backend-only changes (API routes, DB, jobs, agents with no UI surface) are exempt — the skill itself declares "Not for backend-only or non-UI tasks"; do not force UI patterns onto them.
+- The skill never overrides §2C safety rules or §4 verification/gates: its output still goes through evidence/proof steps and the human confirmation gate before any push.
+
 ---
 
 ## 3. The 5 Core Services & Implementation Protocol
@@ -75,6 +81,23 @@ When implementing new features, refer to [PRD.md](file:///home/sarvesh/Projects/
 ---
 
 ## 4. Verification Protocol Before Submitting Code
+
+> ### ⛔ HUMAN CONFIRMATION GATE — HARD PUSH BLOCKER (check before EVERY push/PR)
+>
+> **Never push to the remote or create/update a pull request without the user's explicit confirmation in the current conversation. No exceptions.**
+>
+> - This applies to `git push`, `gh pr create`, `gh pr edit/merge/close`, and any other remote-mutating git/gh command against the main repository.
+> - A previous approval never carries over: each push/PR needs its own fresh go-ahead from the user.
+> - Before asking, present: the branch name, commits being pushed (`git log`), diff stat (`git diff --stat` vs. base), PR title/base/body if a PR is involved, and the verification results from steps 1–7 below.
+> - Wait for an explicit go-ahead (e.g. "push it", "create the PR"). Silence, ambiguity, or "looks good" about the code does **not** count as push approval — ask plainly: "May I push this / create this PR?"
+> - Local-only work (edits, local commits, running checks) is fine without asking. Remote writes are not.
+> - This gate applies **in addition to** steps 1–7 below. Passing every check never overrides this gate: if confirmation was not given, do not push — stop and ask.
+
+### Security leak gate — hard push blocker
+
+Before every push or pull request targeting the main repository, run `pnpm run security:check` after the code and environment changes are complete. This command scans every tracked file for forbidden environment files, recognizable API-key and private-key patterns, then runs the production dependency audit at high severity. Do not push or create the PR if it fails. Remove the leak, rotate any exposed credential, or resolve any high or critical dependency advisory first. Record moderate advisories for follow-up. Never print secret values while investigating a failure.
+
+The security check does not replace the full verification protocol. Run it as an additional gate before presenting the branch, commit list, diff stat and test results for the required human confirmation.
 
 Use **`pnpm`** (never `npm`) for all package installs and scripts so local builds match Vercel's `pnpm` environment and keep `pnpm-lock.yaml` in sync. Never commit `package-lock.json`.
 

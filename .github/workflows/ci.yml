@@ -31,11 +31,23 @@ jobs:
       - name: Check undeclared dependencies & lockfile
         run: pnpm run check:deps
 
+      - name: Security leak and production dependency gate
+        run: pnpm run security:check
+
       - name: LLM failover resilience tests
         run: pnpm run test:llm
 
       - name: Assistant BYOK failover tests
         run: pnpm run test:assistant
+
+      - name: Unit tests (utils, feature flags, exports)
+        run: pnpm run test
+
+      - name: Offline guardrail & phase script suites
+        run: pnpm run test:scripts
+
+      - name: Search signal tests
+        run: pnpm run test:search-signals
 
       - name: Lint
         run: pnpm run lint

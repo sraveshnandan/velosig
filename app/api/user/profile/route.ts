@@ -21,7 +21,12 @@ export async function GET() {
     planTrialUntil: dbUser.planTrialUntil,
     trialGrantedBy: dbUser.trialGrantedBy,
     preferences: dbUser.preferences ?? {},
-    connectedAccounts: dbUser.connectedAccounts ?? {},
+    connectedAccounts: Object.fromEntries(
+      Object.entries(dbUser.connectedAccounts ?? {}).map(([platform, account]) => [platform, {
+        handle: account.handle,
+        connected: Boolean(account.accessToken),
+      }])
+    ),
   });
 }
 

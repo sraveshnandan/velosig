@@ -8,6 +8,7 @@ import { invalidateLeadCache } from "@/lib/leads";
 import { sendCompanyEmail } from "@/lib/integrations/email";
 import { resolveOutreachEmail } from "@/lib/pipelines/template";
 import { dispatchLeadAlert } from "@/lib/alerts/webhook";
+import { externalUrl } from "@/lib/utils";
 
 export async function getLeadOutreachAction(leadId: string): Promise<{ logs: OutreachLog[]; error?: string }> {
   const user = await getDbUser();
@@ -246,6 +247,11 @@ export async function openPostInCloudComputerAction(leadId: string): Promise<{
   const user = await getDbUser();
   if (!user) return { success: false, error: "Unauthorized" };
 
+  // Sample/mock leads have synthetic ids (mock-…) and no real post to open.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId)) {
+    return { success: false, error: "This is a sample lead — run a search to find real posts you can open." };
+  }
+
   try {
     const lead = await db.query.leads.findFirst({
       where: eq(leads.id, leadId),
@@ -257,12 +263,11 @@ export async function openPostInCloudComputerAction(leadId: string): Promise<{
     });
     if (!biz) return { success: false, error: "Lead not found" };
 
+    const safePostUrl = externalUrl(lead.postUrl);
+    if (!safePostUrl) return { success: false, error: "This lead has no valid post link to open." };
     let parsedUrl: URL;
     try {
-      parsedUrl = new URL(lead.postUrl);
-      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-        return { success: false, error: "Invalid post URL protocol" };
-      }
+      parsedUrl = new URL(safePostUrl);
     } catch {
       return { success: false, error: "Invalid post URL" };
     }
@@ -277,7 +282,7 @@ export async function openPostInCloudComputerAction(leadId: string): Promise<{
     return {
       success: true,
       previewUrl,
-      postUrl: lead.postUrl,
+      postUrl: safePostUrl,
     };
   } catch (err) {
     return { success: false, error: (err as Error).message };

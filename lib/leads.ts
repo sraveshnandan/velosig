@@ -24,6 +24,7 @@ async function mockLeadsFor(businessId: string): Promise<Lead[]> {
       keywords: businesses.keywords,
       competitors: businesses.competitors,
       plan: users.plan,
+      planTrialUntil: users.planTrialUntil,
     })
     .from(businesses)
     .innerJoin(users, eq(users.id, businesses.userId))
@@ -53,7 +54,7 @@ export async function getOwnedBusiness(userId: number, businessId: string | null
 
 export type LeadPreview = Pick<
   Lead,
-  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl" | "profileUrl"
+  "id" | "platform" | "personName" | "username" | "role" | "company" | "reason" | "score" | "email" | "postUrl" | "profileUrl" | "authorImageUrl" | "postImageUrl"
 >;
 
 const previewColumns = {
@@ -68,6 +69,8 @@ const previewColumns = {
   email: leads.email,
   postUrl: leads.postUrl,
   profileUrl: leads.profileUrl,
+  authorImageUrl: leads.authorImageUrl,
+  postImageUrl: leads.postImageUrl,
 };
 
 /** What the browser needs to show a run's status (plus the top 3 leads once it succeeded). */
@@ -367,6 +370,8 @@ export async function getDashboardData(businessId: string): Promise<DashboardDat
     email: r.email,
     postUrl: r.postUrl,
     profileUrl: r.profileUrl,
+    authorImageUrl: r.authorImageUrl,
+    postImageUrl: r.postImageUrl,
   }));
 
   const result: DashboardData = {
@@ -417,6 +422,8 @@ function dashboardFromLeads(rows: Lead[], days: Date[], key: (d: Date) => string
     email: l.email,
     postUrl: l.postUrl,
     profileUrl: l.profileUrl,
+    authorImageUrl: l.authorImageUrl,
+    postImageUrl: l.postImageUrl,
   });
   return {
     hasRuns: true,
@@ -452,14 +459,6 @@ export async function listLeads(businessId: string) {
   const result = rows.length ? rows : await mockLeadsFor(businessId);
   leadsListCache.set(businessId, result);
   return result;
-}
-
-export async function listAllLeadsForUser(userId: number): Promise<Lead[]> {
-  const userBusinesses = await db.select({ id: businesses.id }).from(businesses).where(eq(businesses.userId, userId));
-  const ids = userBusinesses.map((b) => b.id);
-  if (ids.length === 0) return [];
-  const rows = await db.select().from(leads).where(inArray(leads.businessId, ids)).orderBy(desc(leads.score), desc(leads.createdAt)).limit(500);
-  return rows;
 }
 
 export async function listLeadsForRun(userId: number, runId: string) {

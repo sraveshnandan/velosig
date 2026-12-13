@@ -45,18 +45,23 @@ const int = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) +
 const nonEmpty = (list: string[] | null | undefined, alt: string[]) => (list?.filter(Boolean).length ? list.filter(Boolean) : alt);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-const postUrlFor = (platform: LeadPlatform, user: string, i: number) =>
-  ({
-    instagram: `https://www.instagram.com/p/mock${i}`,
-    facebook: `https://www.facebook.com/${user}/posts/mock${i}`,
-    reddit: `https://www.reddit.com/r/SaaS/comments/mock${i}`,
-    hackernews: `https://news.ycombinator.com/item?id=${40000000 + i}`,
-    bluesky: `https://bsky.app/profile/${user}.bsky.social/post/mock${i}`,
-    github: `https://github.com/${user}/issues/${i}`,
-    x: `https://x.com/${user}/status/mock${i}`,
-    linkedin: `https://www.linkedin.com/posts/${user}-mock${i}`,
-    web: `https://example.com/blog/mock-${i}`,
-  })[platform];
+// Sample leads are invented people, so there is no real post to link to.
+// Point "Open post" at the platform's own search for the same keyword —
+// a real page that always loads — instead of a fabricated post URL that 404s.
+const postUrlFor = (platform: LeadPlatform, keyword: string) => {
+  const q = encodeURIComponent(keyword);
+  return {
+    instagram: `https://www.instagram.com/explore/search/keyword/?q=${q}`,
+    facebook: `https://www.facebook.com/search/top/?q=${q}`,
+    reddit: `https://www.reddit.com/search/?q=${q}&t=month`,
+    hackernews: `https://hn.algolia.com/?query=${q}`,
+    bluesky: `https://bsky.app/search?q=${q}`,
+    github: `https://github.com/search?q=${q}+is%3Aissue&type=issues`,
+    x: `https://x.com/search?q=${q}`,
+    linkedin: `https://www.linkedin.com/search/results/content/?keywords=${q}`,
+    web: `https://duckduckgo.com/?q=${q}`,
+  }[platform];
+};
 
 export function generateMockLeads(business: MockBusiness, leadCap: number): Lead[] {
   seed(business.id);
@@ -109,6 +114,8 @@ export function generateMockLeads(business: MockBusiness, leadCap: number): Lead
       personName: `${first} ${last}`,
       username,
       profileUrl: null,
+      authorImageUrl: null,
+      postImageUrl: null,
       role: pick(roles),
       company,
       companyDomain: domain,
@@ -116,7 +123,7 @@ export function generateMockLeads(business: MockBusiness, leadCap: number): Lead
       email: hasEmail ? `${first.toLowerCase()}@${domain}` : null,
       emailSource: hasEmail ? pick(["post", "website", "hunter"] as const) : null,
       emailConfidence: hasEmail ? int(60, 98) : null,
-      postUrl: postUrlFor(platform, username, i),
+      postUrl: postUrlFor(platform, keyword),
       postExcerpt: excerpt,
       postedAt: createdAt,
       intentScore,

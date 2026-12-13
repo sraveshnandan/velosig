@@ -6,7 +6,7 @@ import { LeadsTableEmpty } from "@/components/app/leads-table-empty";
 import { LeadsList } from "@/components/app/leads-list";
 import { Badge } from "@/components/ui/badge";
 import { getBusinessSwitcherData, getDbUser } from "@/lib/businesses";
-import { getLatestRun, getOwnedBusiness, listAllLeadsForUser, listBusinessRuns, listLeads } from "@/lib/leads";
+import { getLatestRun, getOwnedBusiness, listBusinessRuns, listLeads } from "@/lib/leads";
 import { getPlan } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function LeadsPage() {
   const dbUser = await getDbUser();
   const { activeId } = dbUser ? await getBusinessSwitcherData(dbUser.id) : { activeId: null };
   const [rows, latest, runs, activeBusiness] = activeId && dbUser ? await Promise.all([
-    listAllLeadsForUser(dbUser.id),
+    listLeads(activeId),
     getLatestRun(activeId),
     listBusinessRuns(dbUser.id, activeId),
     getOwnedBusiness(dbUser.id, activeId),

@@ -1,259 +1,102 @@
-# Velosig — Autonomous AI Intent & Lead Operations
+# Velosig
 
-> **Scout** is an autonomous AI agent that finds high-intent buyers from public conversations, scores them 0–100, verifies decision-maker emails, and drafts 90/10 help-first outreach — all for human review before anything is sent.
+**Find people who are already asking for a product like yours.**
 
----
+Velosig is an MIT-licensed buying-intent tool for founders, agencies and B2B teams. Give it your website. It looks for relevant public conversations, ranks them against your ideal customer profile and drafts a helpful response you can edit.
 
-## What it does
+**[Try Velosig Cloud](https://velosig.vercel.app/sign-up)** · **[Self-host with Docker](#self-host-with-docker)** · [Product docs](https://velosig.vercel.app/docs) · [Contribute and earn Pro](#earn-a-month-of-pro)
 
-| Phase | Capability | Details |
-|-------|------------|---------|
-| **Discover** | Public-signal search | Reddit, Hacker News, Bluesky, GitHub, X (via connected account), and the open web |
-| **Qualify** | Intent & fit scoring | 0–100 combined score; typed buying signals (release, funding, pain, complaint, job burst, exec hire, tool change) |
-| **Enrich** | B2B de-anonymization | Trace social handles → GitHub bios → company `/team` pages → Hunter.io MX verification; zero guessed emails |
-| **Draft** | 90/10 Help-First outreach | Community-safe reply comments, DMs, and cold emails — auto-checks subreddit rules for link/promo bans |
-| **Operate** | Pipelines & alerts | 1-click sync to Smartlead / Instantly / HubSpot; Slack/Discord/Telegram webhooks on ≥80 scores; scheduled daily sweeps |
-| **Deep search** | Cloud Computer | Headless Chrome on a Linux desktop — pluggable provider (CloudHike default; E2B, Daytona, or local Docker via `COMPUTER_PROVIDER`) |
+[![CI](https://github.com/sraveshnandan/velosig/actions/workflows/ci.yml/badge.svg)](https://github.com/sraveshnandan/velosig/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-15803d)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/sraveshnandan/velosig?style=social)](https://github.com/sraveshnandan/velosig/stargazers)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6)](https://www.typescriptlang.org/)
 
----
+## What makes a good lead?
 
-## Architecture
+Imagine you sell an uptime monitor. A founder posts this question.
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Next.js 16 (App Router) + React 19 + TypeScript                   │
-├─────────────────────────────────────────────────────────────────────┤
-│  Auth: CloudHike (Appwrite) session cookies                        │
-│  DB:  PostgreSQL via Drizzle ORM (Appwrite TablesDB adapter)       │
-│  AI:  Google Gemini (OpenAI-compatible) + Cerebras fallback        │
-│  Jobs: In-process `after()` in dev; CloudHike Jobs in prod         │
-│  Computer: Pluggable Linux desktop + Chrome (deep phase)            │
-│             CloudHike (default), E2B, Daytona, local Docker         │
-└─────────────────────────────────────────────────────────────────────┘
-```
+> Our status page said everything was fine during yesterday’s outage. We need an external check that can page the on-call engineer. What are other small teams using?
 
-### Key directories
+| What you review | Example result |
+| --- | --- |
+| Buying intent | **95/100** · A recent outage, a concrete requirement and a request for alternatives |
+| Customer fit | **80/100** · A small team looking for external monitoring. Budget is unknown. |
+| Priority | **89/100** · 60% intent + 40% fit |
+| Suggested reply | “I’d run a check from outside your hosting provider and have it hit a real customer flow. Is the status page on the same infrastructure as your app?” |
 
-```
-app/
-  (app)/           # Authenticated dashboard routes
-  (auth)/          # Sign-in / sign-up pages
-  api/             # Route handlers (REST + SSE)
-components/
-  app/             # Dashboard UI (sidebar, leads table, pipelines, etc.)
-  ui/              # shadcn/ui primitives (Button, Input, Dialog, …)
-lib/
-  ai/              # LLM prompts, agents, tools (lead-agent, computer-agent)
-  auth.ts          # Session management
-  businesses.ts    # Business CRUD + switcher
-  leads.ts         # Lead runs, listing, quota, pipelines
-  plans.ts         # Free/Pro limits, advisory locks
-  email-verify.ts  # MX + disposable check via Hunter.io
-db/
-  schema.ts        # Drizzle tables (users, businesses, leads, runs, …)
-  appwrite-db.ts   # Appwrite TablesDB → Drizzle query adapter
-scripts/
-  test-*.ts        # LLM resilience, assistant BYOK, search signals
-```
+This is a fictional example. In Velosig, open the original post, check the context and decide whether a reply would help. The score is a ranking aid, not a purchase probability.
 
----
+[![Velosig homepage with links to start free or see a walkthrough](docs/readme-hero.png)](https://velosig.vercel.app/)
 
-## Getting started
+## From a website to a shortlist
 
-### Prerequisites
+1. **Describe your customer.** Start with a website and review the inferred audience, pain points, competitors and search terms.
+2. **Search public conversations.** Check Reddit, Hacker News, Bluesky, GitHub issues and the web. Optional cloud computer sessions extend coverage to sources such as X.
+3. **Review the evidence.** Inspect the source, intent, fit and any public contact information. An email domain check alone cannot prove a mailbox exists.
+4. **Act on the strongest matches.** Edit a reply, export CSV or JSON, set up alerts or schedule another search. Some workflows require Pro and a configured provider.
 
-- Node.js 20+
-- pnpm 9+
-- Appwrite project (Cloud or self-hosted)
-- Google Cloud project (OAuth) + Gemini API key
-- (Optional) Hunter.io API key for email verification
-- (Optional) Cloud Computer provider — CloudHike (default), E2B, Daytona, or local Docker
+Velosig never automatically posts social replies or follows people. Sending a queued X DM requires individual approval from the connected account. **Email pipelines can send automatically when enabled.** Review your settings before connecting a sender.
 
-### Environment variables
+## Choose how to run it
 
-```bash
-# Appwrite (required)
-APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
-APPWRITE_PROJECT_ID=your-project-id
-APPWRITE_API_KEY=your-server-api-key
-APPWRITE_DATABASE_ID=your-database-id
+| | [Velosig Cloud](https://velosig.vercel.app/) | [Self-hosted app](docs/self-host.md) |
+| --- | --- | --- |
+| First step | [Create an account](https://velosig.vercel.app/sign-up) | Run one app container with Docker Compose |
+| Who runs the app? | Velosig | You |
+| Where does data live? | Managed service | Your Appwrite project, on Cloud or a compatible instance you run |
+| Costs | [Hosted plans](https://velosig.vercel.app/pricing) | MIT-licensed code. Hosting, Appwrite, AI and optional providers may charge for usage. |
 
-# Auth
-NEXT_PUBLIC_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
-NEXT_PUBLIC_APPWRITE_PROJECT_ID=your-project-id
-GOOGLE_CLIENT_ID=your-google-oauth-client-id
-GOOGLE_CLIENT_SECRET=your-google-oauth-secret
+Free accounts get two searches per day and up to five leads per search. Pro gets ten searches per day, up to five active schedules and a default safety ceiling of 100 leads per search. Daily quotas reset at midnight UTC. The same plan logic runs in the container.
 
-# AI (at least one provider)
-GEMINI_API_KEY=your-gemini-key
-GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-GEMINI_MODEL=gemini-3.8-flash
-CEREBRAS_API_KEY=your-cerebras-key          # fallback
+## Self-host with Docker
 
-# Email verification (optional but recommended)
-HUNTER_API_KEY=your-hunter-key
+During the private preview you need repository access to clone the source. You also need Docker with Compose and a **new, dedicated [Appwrite project](https://cloud.appwrite.io/)**. The container uses Appwrite Auth, TablesDB and Storage. For AI profiling and searches, also supply a [Gemini API key](https://aistudio.google.com/apikey).
 
-# Cloud Computer (optional, for deep searches)
-# Choose one provider via COMPUTER_PROVIDER (default: cloudhike)
-COMPUTER_PROVIDER=cloudhike       # cloudhike | e2b | daytona | local-docker
-
-# CloudHike (default)
-COMPUTERS_API_KEY=your-cloudhike-key
-COMPUTERS_API_URL=https://api.cloudhike.dev
-
-# E2B desktop sandbox
-E2B_API_KEY=your-e2b-key
-E2B_BASE_URL=https://api.e2b.com
-E2B_TEMPLATE_ID=e2b-desktop
-
-# Daytona sandbox
-DAYTONA_API_KEY=your-daytona-key
-DAYTONA_API_URL=https://api.daytona.io
-DAYTONA_TARGET=default
-DAYTONA_IMAGE=browserless/chrome:1.63
-
-# Local Docker (runs Chrome in a container on this host)
-LOCAL_DOCKER_IMAGE=browserless/chrome:1.63
-
-# Feature flags
-MOCK_LEADS=false          # disable seeded sample leads
-```
-
-### Install & run
-
-```bash
-pnpm install
-pnpm db:push           # creates tables in Appwrite (run once)
-pnpm dev               # http://localhost:3000
-```
-
-### Production build
-
-```bash
-pnpm run verify        # deps, lint, typecheck, all tests, build
-pnpm build             # standalone output in .next/standalone
-```
-
----
-
-## Self-Hosted (Docker)
-
-Run Scout entirely on your own infrastructure with Docker Compose — no Vercel account required.
-
-### Quick start
-
-```bash
-# 1. Clone and enter the directory
+```sh
 git clone https://github.com/sraveshnandan/velosig.git
 cd velosig
-
-# 2. Copy the self-hosted env template
-cp .env.selfhost.example .env
-
-# 3. Edit .env with your keys (required: Appwrite, Gemini, secrets)
-#    Set COMPUTER_PROVIDER=cloudhike|e2b|daytona|local-docker (default: cloudhike)
-
-# 4. Start the stack
-docker compose up -d
-
-# 5. Run migrations (first time only)
-docker compose run --rm -w /app app npx drizzle-kit migrate --config=drizzle.config.ts
-
-# 6. Access Scout at http://localhost:3000
+cp .env.selfhost.example .env.selfhost
 ```
 
-### Computer provider options
+Fill in `APPWRITE_ENDPOINT` (including `/v1`), `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY` and `GEMINI_API_KEY` in `.env.selfhost`. Give the server key the [first-run scopes](docs/self-host.md#1-create-an-appwrite-project). Keep this file private.
 
-| Provider | `COMPUTER_PROVIDER` | Required keys | Best for |
-|----------|---------------------|---------------|----------|
-| CloudHike | `cloudhike` | `COMPUTERS_API_KEY`, `COMPUTERS_API_URL` | Managed cloud computer (default) |
-| E2B | `e2b` | `E2B_API_KEY` | Ephemeral desktop sandboxes |
-| Daytona | `daytona` | `DAYTONA_API_KEY` | Daytona-managed sandboxes |
-| Local Docker | `local-docker` | `LOCAL_DOCKER_IMAGE` | Run Chrome in a container on your host |
-
-See [`docs/self-host.md`](docs/self-host.md) for the full self-hosting guide, production deployment, database backups, and troubleshooting.
-
----
-
-## Plans & limits
-
-| Feature | Free | Pro |
-|---------|------|-----|
-| Daily searches | 2 | 10 |
-| Leads per search | 5 | 100 |
-| Deep (Cloud Computer) search | ❌ | ✅ |
-| Competitor engager tracking | ❌ | ✅ |
-| Scheduled recurring runs | ❌ | ✅ |
-| Pipeline automation (Smartlead, Instantly, HubSpot) | ❌ | ✅ |
-| Slack/Discord/Telegram alerts | ❌ | ✅ |
-
-Quota is enforced via **PostgreSQL advisory transaction locks** (`lockLeadQuota`) to be race-safe under concurrent requests.
-
----
-
-## Safety & compliance
-
-- **Read-only public data** — never auto-posts, auto-comments, auto-follows, or auto-DMs.
-- **X DM queue** — drafts are created; a human must explicitly approve each send from their own signed-in X account on the Cloud Computer (daily cap enforced).
-- **No CAPTCHA/2FA defeat** — Cloud Computer pauses and notifies the human when a login wall appears.
-- **Email verification only** — extracts emails from visible text, `/contact`, `/about`, `/team` pages, or Hunter.io; never guesses.
-- **Subreddit rule check** — fetches `/about/rules.json` before drafting; respects `bansLinks` and `bansPromotion`.
-- **All AI output validated** — Zod schemas on every structured response; malformed drafts are discarded.
-
----
-
-## Testing
-
-```bash
-pnpm run test:llm          # LLM fallback + BYOK resilience
-pnpm run test:assistant    # Assistant tool failover
-pnpm run test:search-signals  # Signal detection + scoring
-pnpm run lint              # ESLint (zero warnings)
-pnpm run typecheck         # tsc --noEmit
+```sh
+docker compose --env-file .env.selfhost -f compose.appwrite.yaml up --build -d --wait
 ```
 
----
+Open [localhost:3000/sign-up](http://localhost:3000/sign-up). First startup builds from source, creates missing tables, indexes and a private storage bucket, and persists an encryption key in a Docker volume. You can sign in with email and password. Google OAuth, a separate PostgreSQL server and a cloud computer are unnecessary for this setup.
 
-## Deploy
+**Self-hosting is in preview.** Before using real customer data, follow the [first-run checks](docs/self-host.md#3-check-the-installation), switch to a runtime key and [back up your instance](docs/self-host.md#configuration-and-operations).
 
-### Vercel (recommended)
+## Integrations
 
-1. Connect the repo.
-2. Add all environment variables.
-3. Deploy — `pnpm run verify` runs in CI.
+| Job | Options |
+| --- | --- |
+| Profile a business and qualify leads | Gemini, with optional Cerebras fallback |
+| Extend search and contact research | Tavily, SearXNG, Hunter and optional cloud computer sessions |
+| Receive alerts | Slack and Discord webhooks, Telegram through pipelines |
+| Move results into your workflow | CSV and JSON exports. Smartlead, Instantly and webhook adapters are available in the export action. |
+| Send email | Resend or SendGrid when configured |
 
-### Docker (standalone)
+See the [configuration reference](docs/self-host.md#configuration-and-operations) for prerequisites and limitations. The [product roadmap](PRD.md) includes work in progress, including broader CRM sync.
 
-```dockerfile
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
-RUN corepack enable pnpm && pnpm install --frozen-lockfile
-COPY . .
-RUN pnpm run build
+## Earn a month of Pro
 
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next/static ./.next/static
-EXPOSE 3000
-CMD ["node", "server.js"]
+**Each pull request merged into `main` earns its author one calendar month of hosted Velosig Pro.** Documentation, tests and bug fixes count. You can contribute without a paid account or a GitHub star.
+
+[Find a starter issue](https://github.com/sraveshnandan/velosig/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Read the contribution guide and claim your month](CONTRIBUTING.md#claim-your-month-of-pro) · [Report a bug](https://github.com/sraveshnandan/velosig/issues/new/choose)
+
+## Develop locally
+
+Use Node.js 24 and pnpm 10. Follow the [development setup](CONTRIBUTING.md#quick-start) to connect an isolated Appwrite project.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+# Before opening a pull request
+pnpm run verify
 ```
 
----
+The app uses Next.js 16, React 19, TypeScript and Tailwind CSS. [Routes](app) call [server modules](lib) for discovery, scoring and outreach. [The data adapter](db/appwrite-db.ts) maps the [Drizzle schema](db/schema.ts) to Appwrite TablesDB. [Jobs](lib/jobs/runner.ts) run in-process by default, with optional Appwrite Functions dispatch.
 
-## License
-
-MIT — see [LICENSE](LICENSE).
-
----
-
-## Links
-
-- **Docs:** `/docs` (in-app)
-- **Changelog:** `/changelog`
-- **Security:** [SECURITY.md](SECURITY.md)
-- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
-- **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+[MIT license](LICENSE) · [Security reporting](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Contact](https://velosig.vercel.app/contact)

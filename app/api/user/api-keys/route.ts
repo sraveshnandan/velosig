@@ -4,13 +4,7 @@ import { db, users } from "@/db";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-
-// In production, use proper encryption (e.g., lib/encryption.ts)
-function encrypt(text: string): string {
-  // Placeholder - in production use AES-GCM or similar
-  return Buffer.from(text).toString("base64");
-}
-
+import { encryptProviderSecret } from "@/lib/ai/provider-secrets";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -35,15 +29,16 @@ export async function POST(req: NextRequest) {
   const dbUser = await getDbUser();
   if (!dbUser) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  const body = await req.json();
-  const { provider, apiKey } = body;
+  const body = await req.json().catch(() => null);
+  const provider = typeof body?.provider === "string" ? body.provider.trim() : "";
+  const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
 
-  if (!provider || !apiKey) {
+  if (!provider || !apiKey || provider.length > 80 || apiKey.length > 4096) {
     return NextResponse.json({ error: "provider and apiKey required" }, { status: 400 });
   }
 
   const keys = { ...dbUser.apiKeys };
-  keys[provider] = encrypt(apiKey);
+  keys[provider] = encryptProviderSecret(apiKey);
 
   await db.update(users).set({ apiKeys: keys }).where(eq(users.id, dbUser.id));
   revalidatePath("/settings");

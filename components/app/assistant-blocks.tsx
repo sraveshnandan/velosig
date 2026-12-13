@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { executeAssistantAction } from "@/app/actions/assistant";
 import { updateLeadStatusAction } from "@/app/actions/leads";
 import type { ActivityItem, AssistantLeadRow, FormField, UiBlock } from "@/lib/ai/assistant/types";
+import { LeadAvatar, PostImage } from "@/components/app/lead-media";
+import { displayPostUrl, externalUrl } from "@/lib/utils";
 
 const STATUS_TONE: Record<string, string> = {
   new: "bg-primary/10 text-primary",
@@ -49,9 +51,10 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
         {leads.map((l) => {
           const st = statuses[l.id] ?? l.status;
           return (
-            <div key={l.id} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+            <div key={l.id} className="flex items-center gap-2 px-2 py-2.5 text-xs sm:gap-3 sm:px-3">
+              <LeadAvatar name={l.name} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="truncate font-medium text-foreground">{l.name}</span>
                   <button
                     type="button"
@@ -69,9 +72,15 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
                 </div>
               </div>
               <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
-              <a href={l.postUrl} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
-                <ExternalLink className="size-3.5" />
-              </a>
+              {displayPostUrl(l.postUrl) ? (
+                <a href={displayPostUrl(l.postUrl)!} aria-label={`Open original post by ${l.name}`} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+                  <ExternalLink className="size-3.5" />
+                </a>
+              ) : (
+                <span className="shrink-0 text-muted-foreground/50" title="No valid post link">
+                  <ExternalLink className="size-3.5" />
+                </span>
+              )}
             </div>
           );
         })}
@@ -84,18 +93,26 @@ function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: Activi
   return (
     <div className="rounded-lg border bg-card p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-semibold text-foreground">{lead.name}</span>
-            <StatusPill status={lead.status} />
-          </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            {[lead.role, lead.company].filter(Boolean).join(" at ") || lead.platform} · {lead.businessName}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <LeadAvatar name={lead.name} imageUrl={lead.authorImageUrl} platform={lead.platform} resetKey={lead.id} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-semibold text-foreground">{lead.name}</span>
+              <StatusPill status={lead.status} />
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground">
+              {[lead.role, lead.company].filter(Boolean).join(" at ") || lead.platform} · {lead.businessName}
+            </div>
           </div>
         </div>
         <span className="shrink-0 text-sm font-semibold tabular-nums">{lead.score}/100</span>
       </div>
       {lead.reason && <p className="mt-2 text-[11px] text-muted-foreground">{lead.reason}</p>}
+      {lead.postImageUrl && (
+        <div className="mt-2">
+          <PostImage imageUrl={lead.postImageUrl} postUrl={lead.postUrl} resetKey={lead.id} />
+        </div>
+      )}
       {lead.tags?.length ? (
         <div className="mt-2 flex flex-wrap gap-1">
           {lead.tags.map((t) => (
@@ -115,9 +132,13 @@ function LeadCard({ lead, activity }: { lead: AssistantLeadRow; activity: Activi
           Email: <span className="font-medium">{lead.email}</span>
         </p>
       )}
-      <a href={lead.postUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
-        Open original post <ExternalLink className="size-3" />
-      </a>
+      {displayPostUrl(lead.postUrl) ? (
+        <a href={displayPostUrl(lead.postUrl)!} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+          Open original post <ExternalLink className="size-3" />
+        </a>
+      ) : (
+        <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground">No valid post link</span>
+      )}
       {activity.length > 0 && (
         <div className="mt-3 border-t pt-2">
           <div className="mb-1 text-[11px] font-medium text-muted-foreground">Activity</div>
@@ -625,13 +646,13 @@ function ExportLeadsBlock({
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL", "Profile URL"];
+      const headers = ["Name", "Username", "Company", "Role", "Email", "Platform", "Score", "Status", "Post URL", "Profile URL", "Author Image URL", "Post Image URL"];
       const esc = (v: unknown) => {
         const s = String(v ?? "");
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const rows = leads.map((l) =>
-        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, l.postUrl, l.profileUrl].map(esc).join(",")
+        [l.name, l.username, l.company, l.role, l.email, l.platform, l.score, l.status, externalUrl(l.postUrl) ?? "", externalUrl(l.profileUrl) ?? "", externalUrl(l.authorImageUrl) ?? "", externalUrl(l.postImageUrl) ?? ""].map(esc).join(",")
       );
       const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);

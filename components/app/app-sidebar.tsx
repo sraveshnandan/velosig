@@ -1,5 +1,6 @@
 "use client";
 
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
 import * as React from "react";
 import Link from "next/link";
@@ -23,7 +24,6 @@ import {
   Sparkles,
   Sun,
   Users,
-  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLeadRun } from "@/components/app/lead-run-provider";
@@ -105,6 +105,13 @@ export function AppSidebar({
     return false;
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const close = () => setMobileOpen(false);
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, [mobileOpen]);
   const [upgradeFeature, setUpgradeFeature] = useState<ProFeatureKey | null>(null);
 
   const isLocked = (item: NavItem) =>
@@ -129,9 +136,9 @@ export function AppSidebar({
   return (
     <>
       {/* Mobile Top Header (Screens < 768px) */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-sidebar-border bg-sidebar/90 px-4 py-3 text-sidebar-foreground backdrop-blur-xl md:hidden">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="relative grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+      <header className="sticky top-0 z-40 flex h-15 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar/90 px-4 py-3 text-sidebar-foreground backdrop-blur-xl md:hidden">
+        <Link href="/dashboard" className="flex min-w-0 items-center gap-2">
+          <div className="relative grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Radar className="size-4" />
           </div>
           <span className="text-base font-semibold tracking-tight">Velosig</span>
@@ -141,158 +148,155 @@ export function AppSidebar({
             </span>
           )}
         </Link>
-        <button
-          type="button"
-          aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="rounded-md border p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-        >
-          {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-        </button>
-      </header>
+        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+          <SheetTrigger
+            aria-label="Open navigation"
+            className="grid size-10 shrink-0 place-items-center rounded-md border text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
+            <Menu className="size-5" />
+          </SheetTrigger>
+          <SheetContent side="top" className="max-h-dvh gap-0 overflow-y-auto overscroll-contain bg-background p-4">
+            <SheetTitle className="mb-4">Navigation</SheetTitle>
+            <div className="mb-4">
+              <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} plan={effectivePlan} />
+            </div>
+            <nav className="flex flex-col gap-1">
+              {nav.map((item) => {
+                const { href, label, icon: Icon, proFeature } = item;
+                const locked = isLocked(item);
+                const active = pathname === href;
+                const className = cn(
+                  "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+                );
+                const content = (
+                  <>
+                    <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
+                    <span className="flex-1 truncate">{label}</span>
+                    {locked && <ProPill />}
+                  </>
+                );
 
-      {/* Mobile Slide-down / Dropdown Menu */}
-      {mobileOpen && (
-        <div className="fixed inset-x-0 top-[53px] z-40 max-h-[calc(100vh-53px)] overflow-y-auto border-b bg-background p-4 shadow-xl md:hidden">
-          <div className="mb-4">
-            <BusinessSwitcher businesses={businesses} activeId={activeBusinessId} plan={effectivePlan} />
-          </div>
-          <nav className="flex flex-col gap-1">
-            {nav.map((item) => {
-              const { href, label, icon: Icon, proFeature } = item;
-              const locked = isLocked(item);
-              const active = pathname === href;
-              const className = cn(
-                "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                active && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
-              );
-              const content = (
-                <>
-                  <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
-                  <span className="flex-1 truncate">{label}</span>
-                  {locked && <ProPill />}
-                </>
-              );
+                return locked && proFeature ? (
+                  <button
+                    key={href}
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setUpgradeFeature(proFeature);
+                      setMobileOpen(false);
+                    }}
+                    className={className}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={className}
+                  >
+                    {content}
+                  </Link>
+                );
+              })}
+              {isAdmin && adminNav
+                .filter((item) => item.feature === "admin" || isFeatureEnabled(item.feature as FeatureKey, effectivePlan))
+                .map(({ href, label, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={pathname === href ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                      pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
+                    )}
+                  >
+                    <Icon className={cn("size-4", pathname === href && "text-primary")} />
+                    {label}
+                  </Link>
+                ))}
+            </nav>
 
-              return locked && proFeature ? (
-                <button
-                  key={href}
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    setUpgradeFeature(proFeature);
-                    setMobileOpen(false);
-                  }}
-                  className={className}
-                >
-                  {content}
-                </button>
-              ) : (
+            <div className="mt-4 border-t pt-4">
+              {usage && (
                 <Link
-                  key={href}
-                  href={href}
+                  href="/billing"
                   onClick={() => setMobileOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={className}
+                  className="mb-3 block rounded-md border px-2.5 py-2 text-xs hover:bg-sidebar-accent"
                 >
-                  {content}
+                  <span className="font-medium">
+                    {effectivePlan === "pro" ? "Pro" : effectivePlan === "trial" ? `Pro (trial: ${trialDaysLeft}d left)` : "Free"} · {usage.runsRemaining} of {usage.runsLimit} searches left today
+                  </span>
+                  <progress
+                    aria-label="Daily searches used"
+                    max={usage.runsLimit}
+                    value={Math.min(usage.runsUsed, usage.runsLimit)}
+                    className="my-1.5 block h-1 w-full overflow-hidden rounded-full bg-secondary [&::-webkit-progress-bar]:bg-secondary [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary"
+                  />
+                  <span className="text-muted-foreground">
+                    {resetCountdown ? `Resets in ${resetCountdown}` : "Resets at midnight UTC"}
+                  </span>
                 </Link>
-              );
-            })}
-            {isAdmin && adminNav
-              .filter((item) => item.feature === "admin" || isFeatureEnabled(item.feature as FeatureKey, effectivePlan))
-              .map(({ href, label, icon: Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setMobileOpen(false)}
-                  aria-current={pathname === href ? "page" : undefined}
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                    pathname === href && "bg-primary/10 font-medium text-foreground ring-1 ring-inset ring-primary/15"
-                  )}
-                >
-                  <Icon className={cn("size-4", pathname === href && "text-primary")} />
-                  {label}
-                </Link>
-              ))}
-          </nav>
-
-          <div className="mt-4 border-t pt-4">
-            {usage && (
-              <Link
-                href="/billing"
-                onClick={() => setMobileOpen(false)}
-                className="mb-3 block rounded-md border px-2.5 py-2 text-xs hover:bg-sidebar-accent"
-              >
-                <span className="font-medium">
-                  {effectivePlan === "pro" ? "Pro" : effectivePlan === "trial" ? `Pro (trial: ${trialDaysLeft}d left)` : "Free"} · {usage.runsRemaining} of {usage.runsLimit} searches left today
-                </span>
-                <progress
-                  aria-label="Daily searches used"
-                  max={usage.runsLimit}
-                  value={Math.min(usage.runsUsed, usage.runsLimit)}
-                  className="my-1.5 block h-1 w-full overflow-hidden rounded-full bg-secondary [&::-webkit-progress-bar]:bg-secondary [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary"
-                />
-                <span className="text-muted-foreground">
-                  {resetCountdown ? `Resets in ${resetCountdown}` : "Resets at midnight UTC"}
-                </span>
-              </Link>
-            )}
-
-            {/* Profile Card */}
-            <Link
-              href="/settings"
-              onClick={() => setMobileOpen(false)}
-              className="mb-3 flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-sidebar-accent/50 transition-colors"
-            >
-              <Avatar className="size-9">
-                <AvatarImage src={user.image ?? undefined} alt="" />
-                <AvatarFallback className="text-sm font-medium">
-                  {user.name?.charAt(0).toUpperCase() ?? user.email.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{user.name ?? "User"}</p>
-                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-              </div>
-            </Link>
-
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-            >
-              {!mounted ? (
-                <Moon className="size-5" />
-              ) : resolvedTheme === "dark" ? (
-                <Sun className="size-5 text-primary transition-transform duration-200 hover:rotate-12" />
-              ) : (
-                <Moon className="size-5 text-foreground transition-transform duration-200 hover:-rotate-12" />
               )}
-              <span>Toggle theme</span>
-            </button>
-          
 
-            <form action={signOutAction}>
-              <button
-                type="submit"
+              {/* Profile Card */}
+              <Link
+                href="/settings"
                 onClick={() => setMobileOpen(false)}
-                className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
+                className="mb-3 flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-sidebar-accent/50 transition-colors"
               >
-                <LogOut className="size-4" /> Sign out
+                <Avatar className="size-9">
+                  <AvatarImage src={user.image ?? undefined} alt="" />
+                  <AvatarFallback className="text-sm font-medium">
+                    {user.name?.charAt(0).toUpperCase() ?? user.email.charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{user.name ?? "User"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                </div>
+              </Link>
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                className="mb-3 flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              >
+                {!mounted ? (
+                  <Moon className="size-5" />
+                ) : resolvedTheme === "dark" ? (
+                  <Sun className="size-5 text-primary transition-transform duration-200 hover:rotate-12" />
+                ) : (
+                  <Moon className="size-5 text-foreground transition-transform duration-200 hover:-rotate-12" />
+                )}
+                <span>Toggle theme</span>
               </button>
-            </form>
-          </div>
-        </div>
-      )}
+
+
+              <form action={signOutAction}>
+                <button
+                  type="submit"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
+                >
+                  <LogOut className="size-4" /> Sign out
+                </button>
+              </form>
+            </div>
+          </SheetContent>
+        </Sheet>
+      </header>
 
       {/* Desktop Sticky Collapsible Sidebar (Screens >= 768px) */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground transition-all duration-200 ease-in-out md:flex",
-          collapsed ? "w-16 items-center" : "w-56"
+          "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin] [&>*]:shrink-0 border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground transition-all duration-200 ease-in-out md:flex",
+          collapsed ? "w-16 items-center px-1" : "w-56"
         )}
       >
         {/* Top Header with Logo and Collapse Toggle */}
