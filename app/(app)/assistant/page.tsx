@@ -15,7 +15,7 @@ export default async function AssistantPage() {
 
   return (
     // Full-bleed: fills the whole content area (below the mobile header), like a chat app.
-    <div className="h-[calc(100dvh-53px)] bg-secondary/40 p-2 md:h-dvh md:p-3">
+    <div className="h-[calc(100dvh-3.75rem)] bg-secondary/40 p-2 md:h-dvh md:p-3">
       <AssistantView initialConversations={conversations} userName={user.name || user.email} />
     </div>
   );

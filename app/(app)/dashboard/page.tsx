@@ -21,7 +21,7 @@ export default async function DashboardPage() {
     return (
       <>
         <LeadDashboard key={active.id} business={{ id: active.id, name: active.name }} initial={data} />
-        <ProGiftWidget signedIn={Boolean(dbUser)} isPro={isPro} hasRequestedPro={hasRequestedPro} />
+        <ProGiftWidget inline signedIn={Boolean(dbUser)} isPro={isPro} hasRequestedPro={hasRequestedPro} />
       </>
     );
   }
@@ -54,7 +54,7 @@ export default async function DashboardPage() {
       <Section title="Recent leads">
         <LeadsTableEmpty />
       </Section>
-      <ProGiftWidget signedIn={Boolean(dbUser)} isPro={isPro} hasRequestedPro={hasRequestedPro} />
+      <ProGiftWidget inline signedIn={Boolean(dbUser)} isPro={isPro} hasRequestedPro={hasRequestedPro} />
     </PageShell>
   );
 }

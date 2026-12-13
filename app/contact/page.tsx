@@ -52,10 +52,10 @@ export default async function ContactPage() {
                   Already signed in? Submit a Pro upgrade request directly from your workspace.
                 </p>
                 <Link
-                  href={user ? "/plans" : "/sign-up?next=/plans"}
+                  href={user ? "/billing" : "/sign-up"}
                   className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  Go to Plans <ArrowRight className="size-3" />
+                  {user ? "Go to Plans" : "Create an account"} <ArrowRight className="size-3" />
                 </Link>
               </VelosigSpotlightCard>
             </AnimatedContent>

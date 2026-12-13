@@ -124,28 +124,28 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
           </div>
 
           <Section title="Pipeline Analytics">
-            <div className="grid grid-cols-2 gap-4 p-4">
+            <div className="grid grid-cols-2 gap-2 p-3 sm:gap-4 sm:p-4 lg:grid-cols-4">
               <div className="app-stat">
-                <p className="text-xs text-muted-foreground">Outreached</p>
+                <p className="text-xs text-muted-foreground">Contacted</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.outreached ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">of leads contacted</p>
+                <p className="text-xs text-muted-foreground">leads</p>
               </div>
               <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Replies</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.replies ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">received</p>
+                <p className="text-xs text-muted-foreground">received</p>
               </div>
               <div className="app-stat">
                 <p className="text-xs text-muted-foreground">Response Rate</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">
                   {data.pipeline?.responseRate ?? 0}%
                 </p>
-                <p className="text-xs text-muted-foreground/50">average</p>
+                <p className="text-xs text-muted-foreground">average</p>
               </div>
               <div className="app-stat">
-                <p className="text-xs text-muted-foreground">Step 2 Drip</p>
+                <p className="text-xs text-muted-foreground">Follow-ups</p>
                 <p className="mt-2 text-xl font-semibold tabular-nums">{data.pipeline?.step2Sent ?? 0}</p>
-                <p className="text-xs text-muted-foreground/50">follow-ups sent</p>
+                <p className="text-xs text-muted-foreground">sent</p>
               </div>
             </div>
           </Section>
@@ -160,9 +160,9 @@ export function LeadDashboard({ business, initial }: { business: { id: string; n
             <ul className="divide-y divide-border/60">
               {data.recent.map((l) => (
                 <li key={l.id}>
-                  <Link href="/leads" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
+                  <Link href={`/leads?lead=${encodeURIComponent(l.id)}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40">
                     <LeadAvatar name={l.personName || l.username || "Anonymous"} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
-                    <div className="w-44 min-w-0 shrink-0">
+                    <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
                       <p className="truncate text-sm font-medium">
                         {l.personName || l.username || "Anonymous"}
                         {l.id.startsWith("mock-") && (

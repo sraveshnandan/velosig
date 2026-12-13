@@ -94,7 +94,17 @@ export function CompetitorMonitors({
   }
 
   if (plan === "free") {
-    return <ProLockPanel feature="competitorTracking" variant="inline" />;
+    return (
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium hover:bg-secondary/40">
+          <Swords className="size-4 shrink-0 text-primary" />
+          Competitor tracking
+          <Badge variant="outline">Pro</Badge>
+          <ChevronDown className="ml-auto size-4 shrink-0 group-open:rotate-180" />
+        </summary>
+        <ProLockPanel feature="competitorTracking" variant="inline" className="border-t" />
+      </details>
+    );
   }
 
   return (

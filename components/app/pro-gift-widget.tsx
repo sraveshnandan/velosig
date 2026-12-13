@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Gift, Sparkles, X } from "lucide-react";
 import { ProRequestForm } from "@/components/app/pro-request-form";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -22,10 +22,12 @@ const PRO_PERKS = [
 ];
 
 export function ProGiftWidget({
+  inline = false,
   signedIn = false,
   isPro = false,
   hasRequestedPro = false,
 }: {
+  inline?: boolean;
   signedIn?: boolean;
   isPro?: boolean;
   hasRequestedPro?: boolean;
@@ -69,12 +71,24 @@ export function ProGiftWidget({
         }
       `}</style>
 
-      <div className="group fixed right-3 bottom-3 z-50 sm:right-6 sm:bottom-6">
+      {inline ? (
+        <div className="flex items-center justify-center gap-2 px-4 pb-6">
+          <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium hover:bg-secondary">
+            <Gift className="size-4 text-primary" /> Request Pro access
+          </button>
+          <button type="button" aria-label="Dismiss Pro gift widget" onClick={() => setDismissed(true)}
+            className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary">
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : (
+      <div className="group fixed right-3 bottom-3 z-40 sm:right-6 sm:bottom-6">
         <button
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Dismiss Pro gift widget"
-          className="absolute -top-1 -right-1 z-10 flex size-5 items-center justify-center rounded-full border border-border/70 bg-background/90 text-muted-foreground opacity-0 shadow-sm backdrop-blur-sm transition-opacity duration-200 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+          className="absolute -top-1 -right-1 z-10 flex size-6 items-center justify-center rounded-full border border-border/70 bg-background/90 text-muted-foreground opacity-100 shadow-sm [@media(hover:hover)]:opacity-0 backdrop-blur-sm transition-opacity duration-200 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
         >
           <X className="size-3" />
         </button>
@@ -84,7 +98,7 @@ export function ProGiftWidget({
           onClick={() => setOpen(true)}
           aria-label="Open Pro plan request surprise"
           aria-haspopup="dialog"
-          className="relative flex size-16 cursor-pointer items-center justify-center rounded-3xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:size-28"
+          className="relative flex size-16 cursor-pointer items-center justify-center rounded-3xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:size-20"
         >
           {/* Floating hover label */}
           <span className="pointer-events-none absolute top-1/2 right-[calc(100%+6px)] hidden -translate-y-1/2 translate-x-2 items-center gap-1.5 rounded-xl border border-primary/25 bg-card/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-lg backdrop-blur-md transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 sm:flex">
@@ -99,7 +113,7 @@ export function ProGiftWidget({
           />
 
           {/* Animated 3D-styled Gift Box */}
-          <span className="velosig-gift-bob relative block size-14 transition-transform duration-300 ease-out group-hover:scale-110 group-active:scale-95 sm:size-24">
+          <span className="velosig-gift-bob relative block size-14 transition-transform duration-300 ease-out group-hover:scale-110 group-active:scale-95 sm:size-16">
             <svg
               viewBox="0 0 120 120"
               fill="none"
@@ -180,6 +194,7 @@ export function ProGiftWidget({
           </span>
         </button>
       </div>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto border-border/80 bg-card sm:max-w-lg">
@@ -215,16 +230,11 @@ export function ProGiftWidget({
                 Sign in or create a free Velosig account to submit your Pro access request. Requests are reviewed and approved directly for your workspace.
               </p>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Link href="/sign-up?next=/plans" className="flex-1" onClick={() => setOpen(false)}>
-                  <Button className="w-full">
-                    Create account & Request Pro
-                    <ArrowRight className="ml-1.5 size-4" />
-                  </Button>
+                <Link href="/sign-up" className={buttonVariants({ className: "flex-1" })} onClick={() => setOpen(false)}>
+                  Create account <ArrowRight className="size-4" />
                 </Link>
-                <Link href="/sign-in?next=/plans" onClick={() => setOpen(false)}>
-                  <Button variant="outline" className="w-full sm:w-auto">
-                    Sign in
-                  </Button>
+                <Link href="/sign-in" className={buttonVariants({ variant: "outline" })} onClick={() => setOpen(false)}>
+                  Sign in
                 </Link>
               </div>
               <div className="text-center">

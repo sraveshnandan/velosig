@@ -12,7 +12,7 @@ import { CustomersSection, PrivacySection } from "@/components/app/privacy-custo
 import { PricingSection } from "@/components/app/pricing-section";
 import { FaqSection } from "@/components/app/faq-section";
 import type { StageLinkState } from "@/components/app/genai-stage";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const AuroraCanvas = dynamic(
@@ -376,11 +376,9 @@ export function LandingPage({
               className="invisible absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 group-data-[open]/stage:visible"
               style={{ top: "var(--deck-y, 86%)", opacity: "var(--watch, 0)" }}
             >
-              <Link href={signedIn ? "/dashboard" : "/sign-up"}>
-                <Button className="h-11 rounded-full bg-[#52e5ab] px-6 text-sm font-semibold text-[#0a0b0b] shadow-lg shadow-[#52e5ab]/20 hover:bg-[#6ff0c2]">
-                  {signedIn ? "Open Live Radar" : "Start Free Trial"}
-                  <ArrowRight className="ml-1.5 size-4" />
-                </Button>
+              <Link href={signedIn ? "/dashboard" : "/sign-up"} className={buttonVariants({ className: "h-11 rounded-full bg-[#52e5ab] px-6 text-sm font-semibold text-[#0a0b0b] shadow-lg shadow-[#52e5ab]/20 hover:bg-[#6ff0c2]" })}>
+                {signedIn ? "Open Live Radar" : "Start Free Trial"}
+                <ArrowRight className="ml-1.5 size-4" />
               </Link>
             </div>
           </div>
@@ -405,20 +403,12 @@ export function LandingPage({
             </p>
 
             <div className="pointer-events-auto mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link href={signedIn ? "/dashboard" : "/sign-up"}>
-                <Button size="lg" className="h-12 rounded-full bg-[#52e5ab] px-7 text-sm font-semibold text-[#0a0b0b] hover:bg-[#6ff0c2]">
-                  {signedIn ? "Open Dashboard" : "Start your free trial"}
-                  <ArrowRight className="ml-1.5 size-4" />
-                </Button>
+              <Link href={signedIn ? "/dashboard" : "/sign-up"} className={buttonVariants({ size: "lg", className: "h-12 rounded-full bg-[#52e5ab] px-7 text-sm font-semibold text-[#0a0b0b] hover:bg-[#6ff0c2]" })}>
+                {signedIn ? "Open Dashboard" : "Start your free trial"}
+                <ArrowRight className="ml-1.5 size-4" />
               </Link>
-              <a href="#product">
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="h-12 rounded-full border-white/15 bg-white/[0.06] px-6 text-sm text-white backdrop-blur-md hover:bg-white/[0.12]"
-                >
-                  See it in action
-                </Button>
+              <a href="#product" className={buttonVariants({ size: "lg", variant: "outline", className: "h-12 rounded-full border-white/15 bg-white/[0.06] px-6 text-sm text-white backdrop-blur-md hover:bg-white/[0.12]" })}>
+                See it in action
               </a>
             </div>
 
@@ -990,20 +980,12 @@ export function LandingPage({
                   Read-only discovery, verified emails, and 90/10 drafts ready for your review.
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                  <Link href={signedIn ? "/dashboard" : "/sign-up"}>
-                    <Button size="lg" className="h-12 rounded-full bg-[#52e5ab] px-7 text-sm font-semibold text-[#0a0b0b] hover:bg-[#6ff0c2]">
-                      {signedIn ? "Open Dashboard" : "Start your free trial"}
-                      <ArrowRight className="ml-1.5 size-4" />
-                    </Button>
+                  <Link href={signedIn ? "/dashboard" : "/sign-up"} className={buttonVariants({ size: "lg", className: "h-12 rounded-full bg-[#52e5ab] px-7 text-sm font-semibold text-[#0a0b0b] hover:bg-[#6ff0c2]" })}>
+                    {signedIn ? "Open Dashboard" : "Start your free trial"}
+                    <ArrowRight className="ml-1.5 size-4" />
                   </Link>
-                  <Link href={signedIn ? "/plans" : "/pricing"}>
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      className="h-12 rounded-full border-white/15 bg-white/[0.06] px-6 text-sm text-white backdrop-blur-md hover:bg-white/[0.12]"
-                    >
-                      {isPro ? "Manage Pro Plan" : "Explore Pro"}
-                    </Button>
+                  <Link href={signedIn ? "/billing" : "/pricing"} className={buttonVariants({ size: "lg", variant: "outline", className: "h-12 rounded-full border-white/15 bg-white/[0.06] px-6 text-sm text-white backdrop-blur-md hover:bg-white/[0.12]" })}>
+                    {isPro ? "Manage Pro Plan" : "Explore Pro"}
                   </Link>
                 </div>
               </div>

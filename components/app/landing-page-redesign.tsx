@@ -279,18 +279,18 @@ export function LandingPageRedesign({ signedIn }: { signedIn: boolean }) {
 
       {/* Top Navigation */}
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-[#07090E]/80 transition-colors duration-200">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-3 sm:px-6 py-4">
+          <Link href="/" className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <div className="relative grid size-8 place-items-center rounded-lg bg-emerald-500 text-black shadow-md shadow-emerald-500/25">
               <Radar className="size-4.5" />
             </div>
             <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Scout</span>
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            <span className="hidden sm:inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               v2.0 Intent AI
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex">
+          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 dark:text-slate-300 xl:flex">
             <a href="#simulation" className="transition-colors hover:text-emerald-600 dark:hover:text-white">Live Simulation</a>
             <a href="#how" className="transition-colors hover:text-emerald-600 dark:hover:text-white">How It Works</a>
             <a href="#comparison" className="transition-colors hover:text-emerald-600 dark:hover:text-white">Why Scout</a>
@@ -299,14 +299,14 @@ export function LandingPageRedesign({ signedIn }: { signedIn: boolean }) {
             <a href="#faq" className="transition-colors hover:text-emerald-600 dark:hover:text-white">FAQ</a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             {/* Theme Toggle Button */}
             <ThemeToggle />
 
             {signedIn ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-black transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20 active:scale-95"
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-2 sm:px-4 py-2 text-xs font-semibold text-black transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20 active:scale-95"
               >
                 Go to Dashboard <ArrowRight className="size-3.5" />
               </Link>
@@ -314,15 +314,16 @@ export function LandingPageRedesign({ signedIn }: { signedIn: boolean }) {
               <>
                 <Link
                   href="/sign-in"
-                  className="rounded-lg px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+                  className="whitespace-nowrap rounded-lg px-2 sm:px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/sign-up"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-black transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20 active:scale-95"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2 sm:px-4 py-2 text-xs font-semibold text-black transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20 active:scale-95"
                 >
-                  Start Finding Leads <ArrowRight className="size-3.5" />
+                  <span className="sm:hidden">Start free</span>
+                  <span className="hidden sm:inline">Start Finding Leads</span> <ArrowRight className="hidden size-3.5 sm:block" />
                 </Link>
               </>
             )}
@@ -884,8 +885,11 @@ export function LandingPageRedesign({ signedIn }: { signedIn: boolean }) {
               </span>
               <button
                 type="button"
+                role="switch"
+                aria-label="Bill yearly"
+                aria-checked={annualBilling}
                 onClick={() => setAnnualBilling(!annualBilling)}
-                className="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 dark:bg-white/20 transition-colors focus:outline-hidden cursor-pointer"
+                className="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 dark:bg-white/20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 cursor-pointer"
               >
                 <span
                   className={cn(

@@ -9,7 +9,7 @@ import { ProGiftWidget } from "@/components/app/pro-gift-widget";
 
 const COMPARISON_ROWS = [
   { feature: "Daily Searches", free: "2 / day", pro: "10 / day" },
-  { feature: "Leads Per Search", free: "5 leads", pro: "Unlimited (up to 100/run)" },
+  { feature: "Leads Per Search", free: "5 leads", pro: "Up to 100 leads" },
   { feature: "Target Modes (Individuals / Companies / Enterprise)", free: "Included", pro: "Included" },
   { feature: "Quick Web & Social Search", free: "Included", pro: "Included" },
   { feature: "Cloud Computer Deep Search", free: "—", pro: "40 turns/run + Co-Pilot" },
@@ -17,9 +17,9 @@ const COMPARISON_ROWS = [
   { feature: "B2B De-Anonymization & MX Verification", free: "Included", pro: "Priority Enrichment" },
   { feature: "Anti-Shadowban 90/10 Drafts & X DM Queue", free: "Included", pro: "Included" },
   { feature: "BYOK AI Models (OpenAI, Gemini, Cerebras, Groq, OpenRouter)", free: "Included", pro: "Included" },
-  { feature: "Automated Pipelines & Step 2 Drip", free: "1 pipeline", pro: "Unlimited + Step 2 Drip" },
+  { feature: "Automated Pipelines & Step 2 Drip", free: "—", pro: "Unlimited + Step 2 Drip" },
   { feature: "Scheduled Recurring Scans", free: "—", pro: "Up to 5 active schedules" },
-  { feature: "Slack, Discord & Telegram Alerts", free: "Included", pro: "Included" },
+  { feature: "Slack, Discord & Telegram Alerts", free: "—", pro: "Included" },
   { feature: "CSV / JSON & CRM Sync", free: "CSV / JSON", pro: "CSV / JSON + Smartlead + Instantly + HubSpot" },
 ];
 
@@ -101,7 +101,7 @@ export function PricingView({
           </div>
 
           <div className="mt-8 overflow-hidden rounded-[26px] border border-white/[0.1] bg-[#0b100e] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" role="region" aria-label="Compare plans" tabIndex={0}>
               <table className="w-full min-w-[620px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-white/10 bg-white/[0.03]">

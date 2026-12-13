@@ -2,7 +2,7 @@ import type { User } from "@/lib/plans";
 
 /**
  * Feature access table defining what each plan/trial tier can access.
- * Trial (7d) gets Pro-level access for the trial period.
+ * Temporary grants (including contributor rewards) get Pro access until expiry.
  */
 export const FEATURES = {
   // Core search features
@@ -36,8 +36,7 @@ export type PlanTier = "free" | "pro" | "trial";
  * Get the effective plan tier for a user, accounting for trial status.
  * Returns "trial" if user has an active Pro trial, otherwise their actual plan.
  */
-export function getEffectivePlan(user: Pick<User, "plan" | "planTrialUntil">): PlanTier {
-  const now = new Date();
+export function getEffectivePlan(user: Pick<User, "plan" | "planTrialUntil">, now = new Date()): PlanTier {
   if (user.planTrialUntil && new Date(user.planTrialUntil) > now) {
     return "trial";
   }

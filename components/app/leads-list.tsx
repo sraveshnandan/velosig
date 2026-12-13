@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { format, formatDistanceToNow } from "date-fns";
 import {
   AlertTriangle,
@@ -86,7 +86,13 @@ function toDateInputValue(date: Date): string {
 export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: string }) {
   const router = useRouter();
   const { dataVersion } = useLeadRun();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const openId = useSearchParams().get("lead");
+  function setOpenId(id: string | null) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("lead", id);
+    else url.searchParams.delete("lead");
+    window.history.replaceState(null, "", url);
+  }
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -172,7 +178,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
               <Calendar className="size-3.5" />
               Date
             </span>
-            <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+            <div className="grid w-full grid-cols-2 items-center gap-1 rounded-md border bg-background p-0.5 min-[390px]:flex min-[390px]:w-auto min-[390px]:flex-wrap">
               {(
                 [
                   ["all", "All time"],
@@ -184,6 +190,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={datePreset === key}
                   onClick={() => applyPreset(key)}
                   className={cn(
                     "rounded px-2 py-1 text-xs font-medium transition-colors",
@@ -196,7 +203,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex w-full flex-wrap items-center gap-1.5 min-[390px]:w-auto">
               <input
                 type="date"
                 aria-label="Filter leads from date"
@@ -206,7 +213,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                   setDatePreset("custom");
                   setFromDate(e.target.value);
                 }}
-                className="h-7 rounded-md border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-1 text-xs min-[390px]:flex-none min-[390px]:px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
               <span className="text-xs text-muted-foreground">to</span>
               <input
@@ -218,7 +225,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                   setDatePreset("custom");
                   setToDate(e.target.value);
                 }}
-                className="h-7 rounded-md border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-1 text-xs min-[390px]:flex-none min-[390px]:px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
               {hasDateFilter && (
                 <button
@@ -236,12 +243,13 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+          <div className="flex w-full flex-wrap items-center gap-2 min-[390px]:w-auto">
+            <div className="grid w-full grid-cols-2 items-center gap-1 rounded-md border bg-background p-0.5 min-[390px]:flex min-[390px]:w-auto min-[390px]:flex-wrap">
               {SEARCH_SCOPES.map((item) => (
                 <button
                   key={item.value}
                   type="button"
+                  aria-pressed={scopeFilter === item.value}
                   onClick={() => setScopeFilter(item.value)}
                   className={cn(
                     "rounded px-2 py-1 text-xs font-medium transition-colors",
@@ -286,9 +294,9 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
           </span>
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
+      <div className="@container overflow-x-auto">
+        <table className="w-full text-sm @max-[42rem]:block" aria-label="Leads">
+          <thead className="@max-[42rem]:sr-only">
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th className="px-4 py-3 font-medium">Lead</th>
               <th className="px-4 py-3 font-medium">Why picked</th>
@@ -299,18 +307,21 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
               <th className="px-4 py-3 font-medium xl:table-cell">Verify</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="@max-[42rem]:block">
             {filteredLeads.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  No leads found in this date range.{" "}
-                  {hasDateFilter && (
+                  No leads match these filters.{" "}
+                  {(hasDateFilter || scopeFilter !== "all") && (
                     <button
                       type="button"
-                      onClick={() => applyPreset("all")}
+                      onClick={() => {
+                        applyPreset("all");
+                        setScopeFilter("all");
+                      }}
                       className="font-medium text-primary underline underline-offset-2"
                     >
-                      Reset date filter
+                      Reset filters
                     </button>
                   )}
                 </td>
@@ -320,14 +331,25 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
               <tr
                 key={l.id}
                 onClick={() => setOpenId(l.id)}
-                className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-secondary/40"
+                className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-secondary/40 @max-[42rem]:flex @max-[42rem]:flex-wrap @max-[42rem]:items-center @max-[42rem]:gap-2 @max-[42rem]:p-4 @max-[42rem]:[&>td]:p-0"
               >
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 @max-[42rem]:w-full">
                   <div className="flex items-center gap-3">
                     <LeadAvatar name={displayName(l)} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="max-w-48 truncate font-medium">{displayName(l)}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={`View lead details for ${displayName(l)}`}
+                          className="max-w-48 truncate text-left font-medium hover:underline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpenId(l.id);
+                          }}
+                        >
+                          {displayName(l)}
+                        </button>
                         <SearchScopeBadge scope={l.searchScope} />
                         {isSampleLead(l) && (
                           <span className="inline-flex items-center rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
@@ -354,7 +376,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     </div>
                   </div>
                 </td>
-                <td className="max-w-80 px-4 py-3 text-muted-foreground">
+                <td className="max-w-80 px-4 py-3 text-muted-foreground @max-[42rem]:w-full @max-[42rem]:max-w-none @max-[42rem]:text-xs">
                   <p className="line-clamp-2">{l.reason}</p>
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap">
@@ -380,7 +402,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                <td className={cn("px-4 py-3", !l.email && "@max-[42rem]:hidden")} onClick={(e) => e.stopPropagation()}>
                   {!l.email ? (
                     <span className="text-xs text-muted-foreground">—</span>
                   ) : verifiedMap[l.id] ? (
@@ -418,7 +440,7 @@ export function LeadsList({ leads, businessId }: { leads: Lead[]; businessId?: s
       </div>
 
       <Dialog open={!!open} onOpenChange={(v) => !v && setOpenId(null)}>
-        {open && <LeadDetail lead={open} />}
+        {open && <LeadDetail key={open.id} lead={open} />}
       </Dialog>
     </>
   );
@@ -589,11 +611,11 @@ function LeadDetail({ lead }: { lead: Lead }) {
   };
 
   return (
-    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 pr-6">
           <LeadAvatar name={displayName(lead)} imageUrl={lead.authorImageUrl} platform={lead.platform} size="lg" resetKey={lead.id} />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-28">
             <DialogTitle className="truncate">{displayName(lead)}</DialogTitle>
             <DialogDescription className="truncate">
               {[lead.role, lead.company, lead.location].filter(Boolean).join(" · ") || platformMeta[lead.platform]?.label}

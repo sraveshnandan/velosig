@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    env_file: .env.selfhost
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    volumes:
+      - app_state:/app/state
+    restart: unless-stopped
+volumes:
+  app_state:

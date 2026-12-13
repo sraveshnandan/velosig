@@ -51,10 +51,10 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
         {leads.map((l) => {
           const st = statuses[l.id] ?? l.status;
           return (
-            <div key={l.id} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+            <div key={l.id} className="flex items-center gap-2 px-2 py-2.5 text-xs sm:gap-3 sm:px-3">
               <LeadAvatar name={l.name} imageUrl={l.authorImageUrl} platform={l.platform} resetKey={l.id} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="truncate font-medium text-foreground">{l.name}</span>
                   <button
                     type="button"
@@ -73,7 +73,7 @@ function LeadTable({ title, leads }: { title?: string; leads: AssistantLeadRow[]
               </div>
               <span className="shrink-0 font-semibold tabular-nums text-foreground">{l.score}</span>
               {displayPostUrl(l.postUrl) ? (
-                <a href={displayPostUrl(l.postUrl)!} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
+                <a href={displayPostUrl(l.postUrl)!} aria-label={`Open original post by ${l.name}`} target="_blank" rel="noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
                   <ExternalLink className="size-3.5" />
                 </a>
               ) : (

@@ -1,26 +1,37 @@
 # Contributing to Velosig
 
-Thank you for your interest in contributing! This guide covers the workflow, coding standards, and how to get your changes merged.
+## Claim your month of Pro
 
----
+Every pull request merged into `sraveshnandan/velosig` on `main` earns its author **one calendar month of hosted Velosig Pro**. Docs, tests, accessibility fixes and code all qualify. Ordinary review standards apply. No purchase, star or social post is required.
+
+1. Once your PR merges, [create a hosted account](https://velosig.vercel.app/sign-up) if you need one.
+2. [Email the maintainer](https://velosig.vercel.app/contact) from your account address. Include the merged PR URL and your GitHub handle. Keep your account email out of public issues and PRs.
+3. The maintainer will confirm ownership with you on GitHub, apply the credit manually and confirm the expiry privately. Never share a password, authentication code or API key.
+
+Each PR can be claimed once. Access starts at activation. Additional months extend existing temporary Pro access. If you already have ongoing Pro, the maintainer will reserve the credit until you can use it. There is no automatic renewal or charge. This reward applies to the hosted service. Self-hosting remains available under the [MIT license](LICENSE).
+
+Maintainers can follow the [claim procedure](docs/contributor-rewards.md).
 
 ## Quick start
 
-```bash
-# 1. Fork the repo and clone your fork
-git clone https://github.com/your-username/scout.git
-cd scout
+Use Node.js 24 and pnpm 10. Fork the repository, then replace `your-username` below.
 
-# 2. Install deps (pnpm required)
-corepack enable pnpm
-pnpm install
+```sh
+git clone https://github.com/your-username/velosig.git
+cd velosig
+pnpm install --frozen-lockfile
+pnpm test
+```
 
-# 3. Copy env template and fill in your keys
-cp .env.example .env   # see README for required vars
+For work that needs live data, use a **dedicated development project**. Follow the [Docker setup](docs/self-host.md) once to provision Appwrite. Before the first start, set a unique `AUTH_SECRET_KEY` in `.env.selfhost` so development and Docker share the same encryption key. Once the app is healthy, switch to the runtime key and run these commands from a fresh clone.
 
-# 4. Run the dev server
+```sh
+docker compose --env-file .env.selfhost -f compose.appwrite.yaml stop app
+cp -n .env.selfhost .env.local
 pnpm dev
 ```
+
+Check any existing `.env.local` before starting. Next.js reads that file directly. Keep both local files private and never connect your development server to a production project.
 
 ---
 
@@ -44,7 +55,7 @@ Follow the coding conventions below.
 
 ```bash
 pnpm run verify
-# Runs: check:deps, test:llm, test:assistant, test:search-signals, lint, typecheck, build
+# Includes dependency checks, unit and offline suites, lint, typecheck and production build
 ```
 
 ### 4. Commit with conventional messages
@@ -83,7 +94,7 @@ refactor: extract SCOPE_GUIDANCE to lead-common.ts
 
 ### Database (Drizzle + Appwrite)
 
-- Schema in `db/schema.ts`; run `pnpm db:push` after changes.
+- Update `db/schema.ts` and check the generated TablesDB definitions with `node infra/appwrite-schema.mjs`. Include an upgrade path for existing projects. PostgreSQL Drizzle migrations do not update Appwrite.
 - Queries via `db` from `db/index.ts` (Appwrite TablesDB adapter).
 - **Race-safe quota:** Always use `lockLeadQuota(tx, userId)` inside a transaction when checking/creating runs.
 - Free plan: 2 searches/day, 5 leads/search. Pro: 10 searches/day, 100 leads/search.

@@ -93,6 +93,12 @@ When implementing new features, refer to [PRD.md](file:///home/sarvesh/Projects/
 > - Local-only work (edits, local commits, running checks) is fine without asking. Remote writes are not.
 > - This gate applies **in addition to** steps 1–7 below. Passing every check never overrides this gate: if confirmation was not given, do not push — stop and ask.
 
+### Security leak gate — hard push blocker
+
+Before every push or pull request targeting the main repository, run `pnpm run security:check` after the code and environment changes are complete. This command scans every tracked file for forbidden environment files, recognizable API-key and private-key patterns, then runs the production dependency audit at high severity. Do not push or create the PR if it fails. Remove the leak, rotate any exposed credential, or resolve any high or critical dependency advisory first. Record moderate advisories for follow-up. Never print secret values while investigating a failure.
+
+The security check does not replace the full verification protocol. Run it as an additional gate before presenting the branch, commit list, diff stat and test results for the required human confirmation.
+
 Use **`pnpm`** (never `npm`) for all package installs and scripts so local builds match Vercel's `pnpm` environment and keep `pnpm-lock.yaml` in sync. Never commit `package-lock.json`.
 
 Before considering any task complete, you must run:

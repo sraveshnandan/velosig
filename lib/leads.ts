@@ -24,6 +24,7 @@ async function mockLeadsFor(businessId: string): Promise<Lead[]> {
       keywords: businesses.keywords,
       competitors: businesses.competitors,
       plan: users.plan,
+      planTrialUntil: users.planTrialUntil,
     })
     .from(businesses)
     .innerJoin(users, eq(users.id, businesses.userId))

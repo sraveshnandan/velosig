@@ -12,7 +12,13 @@ export async function GET() {
   const dbUser = await getDbUser();
   if (!dbUser) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  return NextResponse.json({ connectedAccounts: dbUser.connectedAccounts ?? {} });
+  const connectedAccounts = Object.fromEntries(
+    Object.entries(dbUser.connectedAccounts ?? {}).map(([platform, account]) => [platform, {
+      handle: account.handle,
+      connected: Boolean(account.accessToken),
+    }])
+  );
+  return NextResponse.json({ connectedAccounts });
 }
 
 export async function DELETE(req: NextRequest) {

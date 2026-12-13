@@ -1,79 +1,22 @@
-# Multi-stage Dockerfile for Scout (Next.js 16 + Drizzle + pnpm)
-# Output: standalone Next.js image (~150MB)
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Stage 1: Install dependencies (with cache)
-# ──────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS builder
 WORKDIR /app
-
-# Enable pnpm
-RUN corepack enable pnpm
-
-# Copy only package files for dependency caching
-COPY package.json pnpm-lock.yaml ./
-
-# Approve builds for packages with native dependencies
-RUN pnpm approve-builds cloudflared esbuild
-
-# Install dependencies
-RUN pnpm install --frozen-lockfile --prod=false
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Stage 2: Build application
-# ──────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
-WORKDIR /app
-
-RUN corepack enable pnpm
-
-# Copy dependencies from deps stage
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
-# Ensure pnpm is available in builder
-RUN corepack enable pnpm && pnpm --version
-
-# Build Next.js with standalone output (lint runs separately in CI)
-RUN pnpm next build
-
-# Copy drizzle config for migrations in runner
-RUN cp drizzle.config.ts .next/standalone/drizzle.config.ts
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Stage 3: Production runner (minimal)
-# ──────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
-WORKDIR /app
-
-ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN node infra/appwrite-schema.mjs > /app/tables.json && pnpm run build
 
-# Install pnpm for migrations
-RUN corepack enable pnpm
-
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 nextjs
-
-# Copy standalone output from builder
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-# Copy node_modules for any runtime dependencies (sharp, etc.)
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
-
-# Switch to non-root user
-USER nextjs
-
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+RUN mkdir /app/state && chown node:node /app/state
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder /app/tables.json /app/infra/start-appwrite.mjs ./
+USER node
 EXPOSE 3000
-
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1
-
-CMD ["node", "server.js"]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1
+CMD ["node", "start-appwrite.mjs"]

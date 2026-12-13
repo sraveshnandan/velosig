@@ -55,7 +55,7 @@ function PricingTiltCard({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <div className="h-full [perspective:1100px]">
+    <div className="h-full min-w-0 [perspective:1100px]">
       <div
         ref={ref}
         onPointerMove={(e) => {
@@ -79,7 +79,7 @@ function PricingTiltCard({
           } as CSSProperties
         }
         className={cn(
-          "relative grid h-full content-start gap-8 overflow-hidden rounded-[28px] border p-7 transition-transform duration-300 ease-out sm:p-8 sm:max-lg:grid-cols-2 sm:max-lg:gap-10",
+          "relative grid h-full grid-cols-1 content-start gap-8 overflow-hidden rounded-[28px] border p-5 min-[375px]:p-7 transition-transform duration-300 ease-out sm:p-8 sm:max-lg:grid-cols-2 sm:max-lg:gap-10",
           className
         )}
       >
@@ -117,7 +117,7 @@ export function PricingSection({
         "2 searches per day",
         "Up to 5 leads per run",
         "90/10 Help-First drafts",
-        "BYOK AI + Slack/Telegram alerts",
+        "BYOK AI models",
       ],
     },
     {
@@ -127,12 +127,13 @@ export function PricingSection({
       price: { monthly: 49, yearly: 39 },
       unit: "a month",
       cta: isPro ? "Active Pro Plan" : "Request Pro Access",
-      href: signedIn ? "/plans" : "/sign-up?next=/plans",
+      href: signedIn ? "/billing" : "/sign-up",
       features: [
         "10 searches per day · up to 100 leads/run",
         "Cloud Computer Deep Search + Co-Pilot",
         "Competitor Post Engager Monitoring",
         "Up to 5 scheduled recurring scans",
+        "Slack, Discord and Telegram alerts",
         "Smartlead, Instantly & HubSpot sync",
       ],
     },
@@ -155,7 +156,7 @@ export function PricingSection({
   ];
 
   return (
-    <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-24 pb-24 sm:pb-36">
+    <section id="pricing" aria-labelledby={showHeading ? "pricing-title" : undefined} aria-label={showHeading ? undefined : "Plans"} className="scroll-mt-24 pb-24 sm:pb-36">
       <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
         {showHeading && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-x-16">
@@ -200,7 +201,7 @@ export function PricingSection({
         </div>
 
         {/* 3-Tier Cards */}
-        <div className="mt-8 grid gap-4 lg:grid-cols-3 lg:gap-5">
+        <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
           {plans.map((plan) => (
             <PricingTiltCard
               key={plan.name}
@@ -243,7 +244,7 @@ export function PricingSection({
                   {plan.blurb}
                 </p>
 
-                <div className="mt-8 flex items-end gap-2.5">
+                <div className="mt-8 flex flex-wrap items-end gap-2.5">
                   <span className="text-[3.25rem] leading-none font-normal tracking-[-0.04em]">
                     <RollingPrice
                       value={plan.price[billing]}

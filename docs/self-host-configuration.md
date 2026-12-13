@@ -1,3 +1,5 @@
+> **Historical reference.** For the current Appwrite container, follow the [self-host guide](self-host.md). The older PostgreSQL, installer and authentication steps below do not apply to this deployment.
+
 # Self-Host Configuration Reference
 
 Complete reference for all environment variables, database setup, and secrets management.
