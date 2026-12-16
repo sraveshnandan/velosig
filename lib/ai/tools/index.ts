@@ -3,10 +3,13 @@ import type { ChatCompletionFunctionTool } from "openai/resources/chat/completio
 import { blueskySearch, githubSearch, hnSearch, redditSearch } from "@/lib/ai/tools/community";
 import { fetchPageTool } from "@/lib/ai/tools/fetch-page";
 import { webSearch } from "@/lib/ai/tools/web-search";
+import { agentReachSearch, AGENT_REACH_CHANNELS } from "@/lib/ai/tools/agent-reach";
 import type { SourceResult, ToolContext } from "@/lib/ai/tools/shared";
 
 export { createToolContext, type SourceResult, type ToolContext } from "@/lib/ai/tools/shared";
+export { agentReachSearch, AGENT_REACH_CHANNELS } from "@/lib/ai/tools/agent-reach";
 export { findEmail, cleanDomain, type EmailHit } from "@/lib/ai/tools/find-email";
+export { extractBioSignals, deAnonymizeLead } from "@/lib/ai/enrichment";
 export { fetchPageTool, webSearch, redditSearch, hnSearch, blueskySearch, githubSearch };
 
 const str = (description: string) => ({ type: "string", description });
@@ -84,7 +87,23 @@ export const SEARCH_TOOLS: ChatCompletionFunctionTool[] = [
   },
 ];
 
-export type ToolArgs = { query?: string; site?: string; subreddit?: string; timeframe?: string; url?: string };
+export const AGENT_REACH_SEARCH_TOOL: ChatCompletionFunctionTool = {
+  type: "function",
+  function: {
+    name: "agent_reach_search",
+    description: "Read-only search through the isolated Agent-Reach connector for broader public evidence. Use only when native sources have limited coverage.",
+    parameters: {
+      type: "object",
+      properties: {
+        channel: { type: "string", enum: [...AGENT_REACH_CHANNELS], description: "Public source to search" },
+        query: str("Search query, 2-8 words"),
+      },
+      required: ["channel", "query"],
+    },
+  },
+};
+
+export type ToolArgs = { query?: string; site?: string; subreddit?: string; timeframe?: string; url?: string; channel?: string };
 
 /** Runs a search tool by name. Never throws (except on abort) — unknown tools / failures return []. */
 export async function runSearchTool(ctx: ToolContext, name: string, args: ToolArgs): Promise<SourceResult[]> {
@@ -102,6 +121,10 @@ export async function runSearchTool(ctx: ToolContext, name: string, args: ToolAr
       return query ? webSearch(ctx, query, args.site) : [];
     case "fetch_page":
       return args.url ? fetchPageTool(ctx, String(args.url)) : [];
+    case "agent_reach_search": {
+      const channel = AGENT_REACH_CHANNELS.find((value) => value === args.channel);
+      return query && channel ? agentReachSearch(ctx, channel, query) : [];
+    }
     default:
       return [];
   }

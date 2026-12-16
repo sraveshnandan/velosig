@@ -11,6 +11,7 @@ export const FEATURES = {
 
   // Pro-only features
   deepSearch: { free: false, pro: true, trial: true },          // Cloud Computer
+  agentReachSearch: { free: false, pro: true, trial: true },    // Isolated Agent-Reach public-source search
   competitorTracking: { free: false, pro: true, trial: true },
   scheduledRuns: { free: false, pro: 5, trial: 5 },            // max active schedules
   pipelineSync: { free: false, pro: true, trial: true },

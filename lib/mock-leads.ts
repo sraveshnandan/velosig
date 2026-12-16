@@ -123,6 +123,7 @@ export function generateMockLeads(business: MockBusiness, leadCap: number): Lead
       email: hasEmail ? `${first.toLowerCase()}@${domain}` : null,
       emailSource: hasEmail ? pick(["post", "website", "hunter"] as const) : null,
       emailConfidence: hasEmail ? int(60, 98) : null,
+      contactEnrichment: null,
       postUrl: postUrlFor(platform, keyword),
       postExcerpt: excerpt,
       postedAt: createdAt,

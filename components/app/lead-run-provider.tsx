@@ -20,7 +20,7 @@ const POLL_MS = 2_000;
 const DONE_VISIBLE_MS = 4_000;
 const isActive = (run: RunStatus | null) => run?.status === "queued" || run?.status === "running";
 
-export type RunMode = "quick" | "deep";
+export type RunMode = "quick" | "deep" | "reach";
 
 type LeadRunContext = {
   businessId: string | null;
@@ -352,7 +352,7 @@ function LeadRunCard({
             )}
           />
         </span>
-        <span className="text-sm font-medium">{run.mode === "deep" ? "Deep search" : "Lead agent"}</span>
+        <span className="text-sm font-medium">{run.mode === "deep" ? "Deep search" : run.mode === "reach" ? "Agent-Reach search" : "Lead agent"}</span>
         <span
           className={cn(
             "rounded-full px-2 py-0.5 text-[11px] font-medium",

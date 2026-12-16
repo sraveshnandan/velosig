@@ -229,14 +229,15 @@ export async function createLeadRun(input: CreateRunInput, transaction?: PlanTra
 
     // Deep search is a Pro capability. Check centrally so the UI, API and assistant
     // cannot start a Cloud Computer run on the Free plan.
-    if (mode === "deep") {
+    if (mode === "deep" || mode === "reach") {
+      const requiredFeature = mode === "reach" ? "agentReachSearch" : "deepSearch";
       const [planRow] = await tx
         .select({ plan: users.plan, planTrialUntil: users.planTrialUntil })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-      if (!planRow || !isFeatureEnabled("deepSearch", getEffectivePlan(planRow))) {
-        return { kind: "pro_required", feature: "deepSearch" } as const;
+      if (!planRow || !isFeatureEnabled(requiredFeature, getEffectivePlan(planRow))) {
+        return { kind: "pro_required", feature: requiredFeature } as const;
       }
     }
 

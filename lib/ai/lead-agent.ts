@@ -25,6 +25,7 @@ import { cerebrasConfig, chatCompletionWithFallback, geminiJson, isTimeoutError,
 import { getUserAiTarget } from "@/lib/ai/user-providers";
 import {
   SEARCH_TOOLS,
+  AGENT_REACH_SEARCH_TOOL,
   cleanDomain,
   createToolContext,
   fetchPageTool,
@@ -85,6 +86,7 @@ const PLATFORM_LABEL: Record<string, string> = {
   bluesky_search: "Bluesky",
   github_search: "GitHub",
   web_search: "the web",
+  agent_reach_search: "Agent-Reach",
 };
 
 /* ---------- Schemas (model output) ---------- */
@@ -382,6 +384,7 @@ async function agentPipeline(run: LeadRun, business: Business, { report, state, 
   const elapsed = () => Date.now() - started;
   const before = (phase: keyof Budget) => elapsed() < budget[phase] && !signal.aborted;
   const tools = createToolContext(signal, 12);
+  const searchTools = run.mode === "reach" ? [...SEARCH_TOOLS, AGENT_REACH_SEARCH_TOOL] : SEARCH_TOOLS;
   const scope = parseSearchScope(run.searchScope);
   const scopeGuide = SCOPE_GUIDANCE[scope];
   const brief = businessBrief(business);
@@ -503,7 +506,7 @@ Reply with ONLY JSON: {"queries":[{"query":string,"platform":"reddit"|"hackernew
         content: `You are Velosig, a lead-search agent. Your job right now is ONLY to gather candidate posts where a real person may need the business below. Do not qualify or reply.
 Rules:
 - Run the planned queries with the search tools. Call several tools in parallel per turn.
-- Priority: reddit_search → hn_search → bluesky_search → web_search (web search budget is small: ~12 per run).
+- Priority: reddit_search → hn_search → bluesky_search → web_search. In Agent-Reach mode, use agent_reach_search for public coverage expansion after native tools.
 - Only posts from the last ${MAX_LEAD_AGE_DAYS} days matter: use timeframe "month" (or "week") on reddit_search, and add words like "${new Date().getFullYear()}" to web queries when it helps find fresh posts.
 - If a query returns nothing useful, try a shorter or rephrased version, or a relevant subreddit.
 - Use fetch_page only for a few promising threads whose snippet is too short to judge (never linkedin/instagram/x).
@@ -528,7 +531,7 @@ Public data only: never log in anywhere and never post anything.`,
       const params: ChatCompletionCreateParamsNonStreaming = {
         model,
         messages,
-        tools: SEARCH_TOOLS,
+        tools: searchTools,
         tool_choice: "auto",
         max_tokens: 4_000,
         temperature,
@@ -593,6 +596,20 @@ Public data only: never log in anywhere and never post anything.`,
         await runTool(name, { query: q.query, site: q.site ?? undefined });
       })
     );
+  }
+  // Reach mode always exercises the connector when native coverage is thin; the model
+  // may choose the tool earlier, but a deterministic fallback keeps the feature real.
+  if (run.mode === "reach" && before("search")) {
+    const reachQueries = [...new Map(
+      plan.map((q) => [
+        q.platform === "reddit" ? "reddit" : q.platform === "github" ? "github" : "web",
+        q.query,
+      ])
+    )].slice(0, 2);
+    await Promise.all(reachQueries.map(async ([channel, query]) => {
+      await report({ thinking: `Expanding ${channel} coverage with Agent-Reach…`, sources: [...sources] });
+      await runTool("agent_reach_search", { channel, query });
+    }));
   }
   const signalBreakdown = new Map<string, number>();
   for (const c of pool.values()) {
@@ -665,6 +682,65 @@ postExcerpt: the most relevant quote from the post, max 300 chars.
 Reply with ONLY JSON: {"results":[{"index":number,"isLead":boolean,"intentScore":number,"fitScore":number,"reason":string,"personName":string|null,"username":string|null,"profileUrl":string|null,"role":string|null,"company":string|null,"companyDomain":string|null,"location":string|null,"postExcerpt":string|null,"postedAt":string|null}]}
 
 ${brief}`;
+
+  /**
+   * Reliability fallback: preserve a real public candidate when the LLM is
+   * unavailable or overly strict. These records are explicitly review-only and
+   * never trigger outreach alerts or automatic sends.
+   */
+  async function saveReviewCandidate(candidate: Candidate) {
+    if (reserved >= leadCap || seenPosts.has(candidate.key)) return false;
+    const profileUrl = safeUrl(candidate.authorUrl);
+    const profileKey = profileUrl ? normalizeUrl(profileUrl) : null;
+    if (profileKey && seenProfiles.has(profileKey)) return false;
+    const postedAt = parseDate(candidate.postedAt);
+    const intentScore = Math.max(30, Math.min(65, candidate.signal.score || 30));
+    const fitScore = 40;
+    const reason = `Public conversation surfaced for review: ${clip(candidate.text.replace(/\s+/g, " "), 180)}`;
+    const signal = signalTag(candidate.signal);
+    const [row] = await db
+      .insert(leads)
+      .values({
+        businessId: business.id,
+        runId: run.id,
+        platform: candidate.platform,
+        personName: null,
+        username: candidate.author ?? null,
+        profileUrl,
+        authorImageUrl: safeUrl(candidate.authorImageUrl),
+        postImageUrl: safeUrl(candidate.postImageUrl),
+        postUrl: candidate.url,
+        postExcerpt: clip(candidate.text.replace(/\s+/g, " "), 300),
+        postedAt,
+        intentScore,
+        fitScore,
+        score: Math.round(intentScore * 0.6 + fitScore * 0.4),
+        reason,
+        searchScope: scope,
+        tags: ["needs-review", ...(signal ? [signal] : [])],
+        source: "web",
+      })
+      .onConflictDoNothing()
+      .returning({ id: leads.id });
+    if (!row) return false;
+    reserved++;
+    seenPosts.add(candidate.key);
+    if (profileKey) seenProfiles.add(profileKey);
+    saved.push({
+      id: row.id,
+      candidate,
+      personName: null,
+      username: candidate.author ?? null,
+      role: null,
+      company: null,
+      companyDomain: null,
+      reason,
+      score: Math.round(intentScore * 0.6 + fitScore * 0.4),
+      email: null,
+    });
+    state.leadsFound = saved.length;
+    return true;
+  }
 
   async function qualify(batch: Candidate[]) {
     await Promise.all(batch.map((candidate) => fetchLimit(async () => {
@@ -832,6 +908,8 @@ ${brief}`;
       await Promise.all([
         runTool("reddit_search", { query: broadQuery }),
         runTool("hn_search", { query: broadQuery }),
+        runTool("bluesky_search", { query: broadQuery }),
+        runTool("web_search", { query: `${broadQuery} looking for tool` }),
       ]);
     }
     const extraCandidates = [...pool.values()]
@@ -849,6 +927,20 @@ ${brief}`;
 
     for (let i = 0; i < extraCandidates.length && saved.length < minTarget && before("qualify"); i += 5) {
       await qualify(extraCandidates.slice(i, i + 5));
+    }
+
+    // If the model returned no usable qualification, keep up to the minimum
+    // number of real public candidates as review-only records. This is a
+    // fallback for provider/model failures, not synthetic lead generation.
+    if (saved.length < minTarget) {
+      const reviewCandidates = [...pool.values()]
+        .filter((candidate) => !seenPosts.has(candidate.key) && !isNoiseCandidate(candidate))
+        .sort((a, b) => intentPreScore(b) - intentPreScore(a))
+        .slice(0, minTarget - saved.length);
+      for (const candidate of reviewCandidates) {
+        if (!before("qualify")) break;
+        await saveReviewCandidate(candidate);
+      }
     }
   }
 

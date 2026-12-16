@@ -54,7 +54,7 @@ export default async function LeadsPage() {
               <li key={run.id}>
                 <Link href={`/leads/runs/${run.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-muted/50">
                   <span className="flex flex-wrap items-center gap-2">
-                    {run.mode === "deep" ? "Deep search" : "Quick search"}
+                    {run.mode === "deep" ? "Deep search" : run.mode === "reach" ? "Agent-Reach search" : "Quick search"}
                     {run.trigger === "schedule" && <Badge variant="secondary">Scheduled</Badge>}
                   </span>
                   <span className="text-muted-foreground">
