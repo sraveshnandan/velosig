@@ -62,6 +62,15 @@ Complete reference for all environment variables, database setup, and secrets ma
 | `CLOUDHIKE_API_KEY` | CloudHike API key | - |
 | `CLOUDHIKE_API_URL` | CloudHike API URL | `https://api.cloudhike.dev` |
 
+### Optional (Agent-Reach public-source search)
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `AGENT_REACH_BIN` | Path to the pinned official Agent-Reach CLI in the isolated worker | - |
+| `AGENT_REACH_HOME` | Dedicated writable Agent-Reach state directory, isolated from user homes | - |
+
+Agent-Reach search is read-only and uses only allowlisted public channels. Do not expose browser profiles, cookies, passwords, or arbitrary commands to the application container.
+
 ### Optional (Background Jobs)
 
 | Variable | Description | Default |

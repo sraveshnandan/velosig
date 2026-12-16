@@ -3,6 +3,7 @@ import {
   CalendarClock,
   GitBranch,
   MonitorSmartphone,
+  Radar,
   Swords,
   type LucideIcon,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import {
  */
 export const PRO_FEATURE_KEYS = [
   "deepSearch",
+  "agentReachSearch",
   "competitorTracking",
   "scheduledRuns",
   "pipelineSync",
@@ -34,6 +36,20 @@ export type ProFeatureMeta = {
 };
 
 export const PRO_FEATURES: Record<ProFeatureKey, ProFeatureMeta> = {
+  agentReachSearch: {
+    label: "Agent-Reach search",
+    icon: Radar,
+    headline: "Expand your lead radar across the public web",
+    description:
+      "Use an isolated, read-only Agent-Reach connector to broaden public evidence discovery across GitHub, Reddit, YouTube and more.",
+    perks: [
+      "Adds broader public-source coverage to every search",
+      "Keeps source URLs and evidence attached to each lead",
+      "No posting, messaging, following or automated login",
+    ],
+    freeLimit: "Native Velosig sources only",
+    proLimit: "Native sources + Agent-Reach discovery",
+  },
   deepSearch: {
     label: "Deep search",
     icon: MonitorSmartphone,

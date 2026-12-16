@@ -12,7 +12,7 @@ export const maxDuration = 300;
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
 /**
- * POST { businessId, mode?: "quick" | "deep" } → { runId }. Returns the in-flight run instead of starting a second one.
+ * POST { businessId, mode?: "quick" | "deep" | "reach" } → { runId }. Returns the in-flight run instead of starting a second one.
  * "quick" = free public-web agent; "deep" = web phase + cloud computer phase (same run, counters and dedupe).
  */
 export async function POST(request: Request) {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (!user) return json(401, { error: "Please sign in again." });
 
   const body = (await request.json().catch(() => null)) as { businessId?: string; mode?: string; scope?: string } | null;
-  const mode = body?.mode === "deep" ? "deep" : "quick";
+  const mode = body?.mode === "deep" || body?.mode === "reach" ? body.mode : "quick";
   const searchScope = parseSearchScope(body?.scope);
   const business = await getOwnedBusiness(user.id, body?.businessId);
   if (!business) return json(404, { error: "Business not found." });
@@ -32,12 +32,17 @@ export async function POST(request: Request) {
   if (!process.env.GEMINI_API_KEY) {
     return json(500, { error: "The AI agent is not configured (GEMINI_API_KEY missing)." });
   }
+  if (mode === "reach" && (!process.env.AGENT_REACH_BIN || !process.env.AGENT_REACH_HOME)) {
+    return json(503, { error: "Agent-Reach search is not configured on this deployment yet." });
+  }
 
   const result = await createLeadRun({ userId: user.id, businessId: business.id, mode, searchScope, trigger: "manual" });
   if (result.kind === "active") return json(200, { runId: result.runId, existing: true });
   if (result.kind === "pro_required") {
     return json(403, {
-      error: "Deep search is a Pro feature. Upgrade to unlock Cloud Computer search.",
+      error: result.feature === "agentReachSearch"
+        ? "Agent-Reach search is a Pro feature. Upgrade to unlock broader public-source discovery."
+        : "Deep search is a Pro feature. Upgrade to unlock Cloud Computer search.",
       code: "PRO_REQUIRED",
       feature: result.feature,
     });

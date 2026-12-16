@@ -151,7 +151,7 @@ export const leadPlatform = pgEnum("lead_platform", [
   "facebook",
 ]);
 // "quick" = free public-web agent only; "deep" = web phase + cloud computer phase in one run.
-export const leadRunMode = pgEnum("lead_run_mode", ["quick", "deep"]);
+export const leadRunMode = pgEnum("lead_run_mode", ["quick", "deep", "reach"]);
 export const humanAction = pgEnum("human_action", ["login", "captcha", "verification", "other"]);
 // Which agent found the lead: the public-web agent or the cloud-computer agent.
 export const leadSource = pgEnum("lead_source", ["web", "computer"]);
@@ -169,6 +169,42 @@ export type LeadDrafts = {
   bansPromotion?: boolean;
   /** Phase 4: B2B de-anonymization trail */
   deanonTrail?: string | null;
+};
+
+export type ContactEvidence = {
+  url: string;
+  platform: string;
+  title: string;
+  excerpt: string;
+  retrievedAt: string;
+};
+
+export type ContactEnrichment = {
+  status: "complete" | "needs_review" | "not_found";
+  provider: "agent-reach" | "native" | "hunter" | "prospeo" | "apollo" | "snov" | null;
+  confidence: number;
+  identity: {
+    personName: string | null;
+    role: string | null;
+    company: string | null;
+    companyDomain: string | null;
+  };
+  email: {
+    value: string;
+    source: string;
+    confidence: number;
+    verificationStatus: "observed" | "provider_match" | "domain_verified" | "unverified";
+  } | null;
+  phone: {
+    value: string;
+    type: "business" | "mobile" | "unknown";
+    source: string;
+    confidence: number;
+    verificationStatus: "provider_match" | "unverified";
+  } | null;
+  evidence: ContactEvidence[];
+  retrievedAt: string;
+  expiresAt: string;
 };
 
 export const leadRunTrigger = pgEnum("lead_run_trigger", ["manual", "schedule"]);
@@ -288,6 +324,7 @@ export const leads = pgTable(
     emailSource: emailSource("email_source"),
     // 0-100
     emailConfidence: integer("email_confidence"),
+    contactEnrichment: jsonb("contact_enrichment").$type<ContactEnrichment>(),
     postUrl: text("post_url").notNull(),
     postExcerpt: text("post_excerpt"),
     postedAt: timestamp("posted_at"),

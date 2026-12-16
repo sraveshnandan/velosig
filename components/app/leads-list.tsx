@@ -13,8 +13,10 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Fingerprint,
   History,
   Mail,
+  Phone,
   MessageSquareReply,
   Monitor,
   Send,
@@ -36,7 +38,7 @@ import {
   getLeadOutreachAction,
   openPostInCloudComputerAction,
 } from "@/app/actions/outreach";
-import type { Lead, OutreachLog } from "@/db/schema";
+import type { ContactEnrichment, Lead, OutreachLog } from "@/db/schema";
 import { cn, displayPostUrl, externalUrl } from "@/lib/utils";
 
 const statusTone: Record<Lead["status"], string> = {
@@ -461,6 +463,8 @@ function LeadDetail({ lead }: { lead: Lead }) {
   const [drafts, setDrafts] = useState(lead.drafts);
   const [writingDrafts, setWritingDrafts] = useState(false);
   const [draftsError, setDraftsError] = useState<string | null>(null);
+  const [contact, setContact] = useState<ContactEnrichment | undefined>(lead.contactEnrichment ?? undefined);
+  const [enrichingContact, setEnrichingContact] = useState(false);
   const sample = isSampleLead(lead);
   const displayUrl = displayPostUrl(lead.postUrl);
   const safeProfileUrl = externalUrl(lead.profileUrl);
@@ -558,6 +562,26 @@ function LeadDetail({ lead }: { lead: Lead }) {
       setDraftsError("Couldn't write a draft right now — try again in a moment.");
     } finally {
       setWritingDrafts(false);
+    }
+  };
+
+  const handleEnrichContact = async () => {
+    if (enrichingContact) return;
+    setEnrichingContact(true);
+    setOutreachMessage(null);
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/enrich`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { contact?: ContactEnrichment; error?: string };
+      if (res.ok && data.contact) {
+        setContact(data.contact);
+        router.refresh();
+      } else {
+        setOutreachMessage({ success: false, text: data.error || "Couldn't enrich this lead right now." });
+      }
+    } catch {
+      setOutreachMessage({ success: false, text: "Couldn't enrich this lead right now." });
+    } finally {
+      setEnrichingContact(false);
     }
   };
 
@@ -736,6 +760,62 @@ function LeadDetail({ lead }: { lead: Lead }) {
             </div>
           </div>
         )}
+
+        <section className="rounded-md border border-border/70 bg-secondary/20 p-3" aria-label="Contact evidence">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Fingerprint className="size-4 text-primary" />
+              Contact evidence
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleEnrichContact()}
+              disabled={enrichingContact || sample}
+              className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCcw className={cn("size-3", enrichingContact && "animate-spin")} />
+              {enrichingContact ? "Searching public evidence…" : contact ? "Refresh evidence" : "Enrich contact"}
+            </button>
+          </div>
+          {contact ? (
+            <div className="mt-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+                <span className="font-medium text-foreground">{contact.status === "not_found" ? "No reliable contact found" : `${contact.confidence}% identity confidence`}</span>
+                <span>Checked {new Date(contact.retrievedAt).toLocaleDateString()}</span>
+                <span>Expires {new Date(contact.expiresAt).toLocaleDateString()}</span>
+              </div>
+              {contact.email && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Mail className="size-3.5 text-muted-foreground" />
+                  <span className="font-mono">{contact.email.value}</span>
+                  <span className="text-muted-foreground">{contact.email.verificationStatus.replace("_", " ")} · {contact.email.confidence}%</span>
+                </div>
+              )}
+              {contact.phone && (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Phone className="size-3.5" />
+                  <span>{contact.phone.value}</span>
+                  <span>Business phone · provider match</span>
+                </div>
+              )}
+              {contact.evidence.length > 0 && (
+                <div className="border-t border-border/60 pt-2">
+                  <p className="mb-1 font-medium text-foreground">Why this matches</p>
+                  <ul className="space-y-1 text-muted-foreground">
+                    {contact.evidence.slice(0, 3).map((item) => (
+                      <li key={item.url} className="truncate">
+                        <a href={item.url} target="_blank" rel="noreferrer" className="hover:text-primary hover:underline">{item.title || item.url}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="text-muted-foreground">Public evidence only. Review the source before exporting or contacting anyone.</p>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">Find public identity signals and a verified work-email path. Velosig never guesses private phone numbers or sends outreach automatically.</p>
+          )}
+        </section>
 
         {lead.email && (
           <p className="inline-flex items-center gap-1.5 font-mono text-xs">

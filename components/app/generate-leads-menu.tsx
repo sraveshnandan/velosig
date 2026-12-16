@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Globe, LockKeyhole, MonitorSmartphone, Sparkles } from "lucide-react";
+import { ChevronDown, Globe, LockKeyhole, MonitorSmartphone, Radar, Sparkles } from "lucide-react";
 import { useLeadRun, type RunMode } from "@/components/app/lead-run-provider";
 import { UpgradeDialog } from "@/components/app/upgrade-dialog";
 import { SearchScopeSelector } from "@/components/app/search-scope-selector";
@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { parseSearchScope, type SearchScope } from "@/lib/search-scope";
 import { cn } from "@/lib/utils";
+import type { ProFeatureKey } from "@/lib/pro-features";
 
 const SCOPE_STORAGE_KEY = "velosig_search_scope";
 
@@ -55,6 +56,7 @@ export function GenerateLeadsMenu({
     return parseSearchScope(window.localStorage.getItem(SCOPE_STORAGE_KEY));
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState<ProFeatureKey>("deepSearch");
   const deepLocked = plan === "free";
 
   function handleScopeChange(next: SearchScope) {
@@ -109,7 +111,14 @@ export function GenerateLeadsMenu({
             </span>
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => (deepLocked ? setUpgradeOpen(true) : onStart("deep", scope))}
+            onClick={() => {
+              if (deepLocked) {
+                setUpgradeFeature("deepSearch");
+                setUpgradeOpen(true);
+              } else {
+                onStart("deep", scope);
+              }
+            }}
             aria-haspopup={deepLocked ? "dialog" : undefined}
             className="items-start gap-3 p-2.5"
           >
@@ -131,6 +140,36 @@ export function GenerateLeadsMenu({
               </span>
             </span>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              if (deepLocked) {
+                setUpgradeFeature("agentReachSearch");
+                setUpgradeOpen(true);
+              } else {
+                onStart("reach", scope);
+              }
+            }}
+            aria-haspopup={deepLocked ? "dialog" : undefined}
+            className="items-start gap-3 p-2.5"
+          >
+            <Radar className="mt-0.5 size-4 text-emerald-400" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 font-medium">
+                Agent-Reach search
+                {deepLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary ring-1 ring-primary/20 ring-inset">
+                    <LockKeyhole className="size-2.5" />
+                    Pro
+                  </span>
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {deepLocked
+                  ? "Broader public-source discovery · upgrade to unlock"
+                  : "Native sources + isolated Agent-Reach public search"}
+              </span>
+            </span>
+          </DropdownMenuItem>
           {deepLocked && (
             <p className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">
               Deep search is a Pro feature.
@@ -139,7 +178,7 @@ export function GenerateLeadsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <UpgradeDialog feature="deepSearch" open={upgradeOpen} onOpenChange={setUpgradeOpen} />
+      <UpgradeDialog feature={upgradeFeature} open={upgradeOpen} onOpenChange={setUpgradeOpen} />
     </>
   );
 }

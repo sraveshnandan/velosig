@@ -14,7 +14,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
 
   return (
     <PageShell>
-      <PageHeader title={run.mode === "deep" ? "Deep search" : "Quick search"} description={business?.name}>
+      <PageHeader title={run.mode === "deep" ? "Deep search" : run.mode === "reach" ? "Agent-Reach search" : "Quick search"} description={business?.name}>
         <Link href="/leads" className="text-sm text-primary underline underline-offset-2">Back to leads</Link>
       </PageHeader>
       <div className="flex flex-wrap items-center gap-2 text-sm">
